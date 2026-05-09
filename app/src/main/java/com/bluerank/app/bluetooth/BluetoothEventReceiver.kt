@@ -1,0 +1,78 @@
+package com.bluerank.app.bluetooth
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothHeadset
+import android.bluetooth.BluetoothProfile
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.util.Log
+
+// Parses raw system Bluetooth broadcasts into structured Logcat lines.
+// v0.1 stage 3 logs only — the rule engine (v0.2) will subscribe to the
+// same parsed events and react. Registered dynamically by
+// PriorityEnforcerService so we don't burn battery while the user has
+// the master switch off.
+class BluetoothEventReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val device = extractDevice(intent)
+        val address = device?.address ?: "??:??:??:??:??:??"
+        val name = safeName(device)
+
+        when (val action = intent.action) {
+            BluetoothDevice.ACTION_ACL_CONNECTED ->
+                Log.i(TAG, "ACL_CONNECTED $address ($name)")
+            BluetoothDevice.ACTION_ACL_DISCONNECTED ->
+                Log.i(TAG, "ACL_DISCONNECTED $address ($name)")
+            BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED ->
+                logProfileTransition("A2DP", address, name, intent)
+            BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED ->
+                logProfileTransition("HEADSET", address, name, intent)
+            else ->
+                Log.w(TAG, "Unhandled action: $action")
+        }
+    }
+
+    private fun logProfileTransition(profile: String, address: String, name: String, intent: Intent) {
+        val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
+        val previous = intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1)
+        Log.i(TAG, "${profile}_STATE $address ($name) ${decodeState(previous)} -> ${decodeState(state)}")
+    }
+
+    private fun extractDevice(intent: Intent): BluetoothDevice? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+        }
+
+    // BluetoothDevice#getName needs BLUETOOTH_CONNECT on API 31+; if the
+    // user hasn't granted it yet (pre-onboarding) we'd otherwise crash
+    // the receiver thread.
+    @SuppressLint("MissingPermission")
+    private fun safeName(device: BluetoothDevice?): String =
+        try {
+            device?.name ?: "?"
+        } catch (_: SecurityException) {
+            "<no BLUETOOTH_CONNECT>"
+        }
+
+    private fun decodeState(state: Int): String =
+        when (state) {
+            BluetoothProfile.STATE_DISCONNECTED -> "DISCONNECTED"
+            BluetoothProfile.STATE_CONNECTING -> "CONNECTING"
+            BluetoothProfile.STATE_CONNECTED -> "CONNECTED"
+            BluetoothProfile.STATE_DISCONNECTING -> "DISCONNECTING"
+            -1 -> "ABSENT"
+            else -> "UNKNOWN($state)"
+        }
+
+    companion object {
+        const val TAG = "BlueRank/BT"
+    }
+}

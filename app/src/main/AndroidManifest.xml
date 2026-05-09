@@ -51,8 +51,23 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
-        <!-- MainActivity, BootReceiver, and BluetoothEventReceiver are
-             added in v0.1 stages 2-4. -->
+        <!-- BootReceiver is the only static manifest receiver: BOOT_COMPLETED
+             is delivered to manifest-registered receivers only.
+             BluetoothEventReceiver is registered dynamically by
+             PriorityEnforcerService so it only listens while the service
+             is running. -->
+        <receiver
+            android:name=".service.BootReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:directBootAware="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- MainActivity is added in v0.1 stage 4. -->
 
     </application>
 </manifest>
