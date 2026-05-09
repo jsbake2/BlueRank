@@ -123,18 +123,37 @@
   device-name strings don't get mirrored off-device. Device transfer
   still includes the DB so a user's diagnostic log survives a phone
   swap.
+- 2026-05-09: License — **Apache-2.0 + open core**. v1 core stays
+  Apache-2.0 (patent grant matters for a BT app, plays nicely with
+  Play Store). v2.0 paid features (location rules, time-of-day rules,
+  per-app routing per SPEC) live in a private repo. LICENSE file lands
+  with v0.2 (first real Kotlin code), not now — keeps stage 1 a clean
+  scaffold-only commit set. NOTICE file at v1.0 if needed.
+- 2026-05-09: Crash reporting — **Sentry, opt-in, integrated at v1.0
+  closed beta** (not v0.1–v0.6). Picked Sentry over Firebase
+  Crashlytics: vendor-neutral (no Firebase ecosystem creep), better
+  privacy posture given app's positioning, generous free tier covers
+  closed beta. Self-hostable later if needed. Until v1.0 the on-device
+  event log + manual tester reports are the only feedback channel,
+  per CLAUDE.md ("no third-party analytics or crash reporting in v1").
+- 2026-05-09: App icon — **DIY**. User will design. Decision lives
+  in v0.6 milestone; nothing to do before then.
 
 ## Backlog (not yet scheduled)
 
 - Per CLAUDE.md / SPEC.md, the v0.2+ items below are tracked in SPEC.md
   rather than expanded here; we'll only break them down in PROGRESS.md
   when their session begins.
-- Decide on a license before v1.0 (SPEC §9)
-- Decide on crash reporting tool before v1.0 (SPEC §9)
-- App icon work in v0.6
-- Privacy policy hosting decision
-- Marketing site and Reddit announcement (v1.2)
-- Per-app routing exploration (v2.0 paid tier candidate)
+- v0.2: Add `LICENSE` (Apache-2.0) and per-file headers when first
+  Kotlin code lands.
+- v0.6: User-designed app icon (DIY); generate adaptive icon
+  foreground/background + monochrome (themed icon, Android 13+).
+- v1.0: Integrate Sentry SDK with opt-in toggle in Settings; private
+  repo + open-core split for paid features.
+- Privacy policy hosting decision (likely GitHub Pages once repo is
+  public under Apache-2.0).
+- Marketing site and Reddit announcement (v1.2).
+- Per-app routing exploration (v2.0 paid tier candidate).
 
 ## Open questions for the user
 
