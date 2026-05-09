@@ -46,8 +46,13 @@
         android:theme="@style/Theme.BlueRank"
         tools:targetApi="34">
 
-        <!-- MainActivity, PriorityEnforcerService, BootReceiver, and
-             BluetoothEventReceiver are added in v0.1 stages 2-4. -->
+        <service
+            android:name=".service.PriorityEnforcerService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <!-- MainActivity, BootReceiver, and BluetoothEventReceiver are
+             added in v0.1 stages 2-4. -->
 
     </application>
 </manifest>
