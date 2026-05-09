@@ -4,25 +4,33 @@
 **Last updated:** 2026-05-09 by session 1
 
 ## Last session summary
-- What was done: Stage 0 (environment bootstrap) and Stage 1 (Gradle
-  project scaffold). `./gradlew help` is BUILD SUCCESSFUL on Gradle
-  8.10.2 with the AGP/Kotlin/Compose/KSP/Hilt plugin set, no warnings.
-  No Kotlin source files yet — the package tree is in place via
-  `.gitkeep` markers. Pushed to `origin/main`.
-- Next concrete step: Stage 2 — implement BlueRankApplication, the
-  PriorityEnforcerService skeleton (foreground, START_STICKY, LOW
-  notification channel), BluetoothEventReceiver parsing, and
-  BootReceiver. Logcat-only events, no Room yet.
-- Blockers: none. (Note: host /tmp tmpfs is currently 100% full due to
-  user data unrelated to BlueRank — flagged to user, not a blocker for
-  this work since Gradle bootstrap was redirected to ~/.cache.)
-- Decisions made this session (see "Decisions log" for full context):
-  AUR android-studio + CLI-driven SDK install; google_apis x86_64
-  system image for the AVD; env vars in a new ~/.zshrc.d/android-dev.zsh
-  rather than editing ~/.zshrc; ktlint+detekt deferred to stage 5
-  (plugins declared in version catalog but not applied yet); pinned
+- What was done: Stages 0–2 complete.
+  - Stage 0: environment bootstrap (JDK 17, Android Studio, SDK,
+    AVD, env vars in ~/.zshrc.d/android-dev.zsh).
+  - Stage 1: Gradle scaffold with version catalog; `./gradlew help`
+    BUILD SUCCESSFUL with the full AGP / Kotlin / Compose / KSP / Hilt
+    plugin set.
+  - Stage 2: foreground service skeleton.
+    BlueRankApplication (@HiltAndroidApp + bluerank_service channel),
+    PriorityEnforcerService (foreground, connectedDevice type,
+    START_STICKY, LOW notif), BluetoothEventReceiver parsing
+    ACL/A2DP/HEADSET into Logcat, BootReceiver shell with
+    BOOT_COMPLETED + LOCKED_BOOT_COMPLETED filters.
+    `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL.
+  - SPEC §9 license + crash reporting decisions locked
+    (Apache-2.0 open core; Sentry opt-in at v1.0).
+- Next concrete step: Stage 3 — persistence layer. Add Room
+  EventLogEntry + DAO (cap 5000 rows), BlueRankDatabase, Hilt module,
+  DataStore wrapper for `service_enabled`, and wire the service to
+  write events into Room (instead of Logcat-only).
+- Blockers: none. (Host /tmp was 100% full due to /tmp/d4data-shallow,
+  a 16GB unrelated dataset; user cleared it on request.)
+- Decisions made this session (full list in "Decisions log"):
+  Apache-2.0 open core; Sentry opt-in deferred to v1.0; pinned
   Kotlin 2.0.21, AGP 8.7.3, Gradle 8.10.2, Compose BOM 2024.12.01,
-  Hilt 2.52, Room 2.6.1.
+  Hilt 2.52, Room 2.6.1; BluetoothEventReceiver registered
+  dynamically (not in manifest); BootReceiver static-only (BOOT
+  delivery requirement).
 
 ## Milestone status
 
@@ -58,14 +66,15 @@
 - [x] Update PROGRESS.md and stop for review
 
 #### Stage 2 — Foreground service skeleton (Logcat-only events)
-- [ ] `BlueRankApplication` (Hilt, notification channel creation)
-- [ ] Manifest wiring for Application class + foreground service permissions
-- [ ] `PriorityEnforcerService` (foregroundServiceType="connectedDevice",
+- [x] `BlueRankApplication` (Hilt, notification channel creation)
+- [x] Manifest wiring for Application class + foreground service permissions
+- [x] `PriorityEnforcerService` (foregroundServiceType="connectedDevice",
       LOW-importance notification, START_STICKY)
-- [ ] `BluetoothEventReceiver` parsing ACL_CONNECTED, ACL_DISCONNECTED,
+- [x] `BluetoothEventReceiver` parsing ACL_CONNECTED, ACL_DISCONNECTED,
       A2DP_CONNECTION_STATE_CHANGED, HEADSET_CONNECTION_STATE_CHANGED
-- [ ] `BootReceiver` (no-op for v0.1 beyond logging)
-- [ ] Update PROGRESS.md and stop for review
+- [x] `BootReceiver` (no-op for v0.1 beyond logging)
+- [x] `./gradlew :app:assembleDebug` smoke check passes
+- [x] Update PROGRESS.md and stop for review
 
 #### Stage 3 — Persistence layer (Room + DataStore wiring)
 - [ ] `EventLogEntry` entity + `EventLogDao` (cap at 5,000 rows)
@@ -138,6 +147,31 @@
   per CLAUDE.md ("no third-party analytics or crash reporting in v1").
 - 2026-05-09: App icon — **DIY**. User will design. Decision lives
   in v0.6 milestone; nothing to do before then.
+- 2026-05-09: Stage 2 — `BluetoothEventReceiver` is registered
+  *dynamically* by `PriorityEnforcerService`, not in the manifest.
+  Reason: keeps the receiver alive only while the service is alive,
+  which honours the master switch and avoids the
+  `RECEIVE_BOOT_COMPLETED`-style "always on" pattern. Aligns with
+  CLAUDE.md "no background work outside the foreground service."
+- 2026-05-09: Stage 2 — `BootReceiver` is the only static manifest
+  receiver because `BOOT_COMPLETED` is delivered exclusively to
+  manifest-registered receivers. Filters both `BOOT_COMPLETED` and
+  `LOCKED_BOOT_COMPLETED`; `directBootAware=false` because we need
+  user-encrypted storage (DataStore + Room) before the service can do
+  anything useful. Body is logging-only in v0.1; stage 4 will read
+  `service_enabled` and conditionally start the service.
+- 2026-05-09: Stage 2 — chose `RECEIVER_NOT_EXPORTED` for the dynamic
+  `BluetoothEventReceiver` registration via
+  `ContextCompat.registerReceiver`. BT broadcasts are protected so
+  `EXPORTED` would also work, but `NOT_EXPORTED` declares intent on
+  API 33+ and matches the principle of least privilege.
+- 2026-05-09: Stage 2 — used `ContextCompat.registerReceiver` rather
+  than the raw API to centralise the API-33 flag handling.
+- 2026-05-09: Stage 2 — placeholder vector
+  `app/src/main/res/drawable/ic_notification.xml` (Material BT glyph,
+  white-on-transparent) is the status-bar icon until v0.6 launcher
+  icon work; the launcher icon attribute still uses the platform
+  default (`@android:drawable/sym_def_app_icon`).
 
 ## Backlog (not yet scheduled)
 
