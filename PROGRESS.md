@@ -1,0 +1,114 @@
+# BlueRank — Project Tracker
+
+**Current milestone:** v0.1 — Project skeleton + observation
+**Last updated:** 2026-05-09 by session 1
+
+## Last session summary
+- What was done: Stage 0 (environment bootstrap) only.
+- Next concrete step: Stage 1 — scaffold the Gradle project structure
+  (build.gradle.kts, settings.gradle.kts, gradle.properties, version
+  catalog, app/build.gradle.kts, AndroidManifest.xml, basic resources).
+  No Kotlin code yet.
+- Blockers: none.
+- Decisions made (full list in "Decisions log" below): chose AUR
+  `android-studio` + CLI-driven SDK install via cmdline-tools; chose
+  `google_apis x86_64` system image for the AVD; persisted env vars in
+  a new `~/.zshrc.d/android-dev.zsh` (modular pattern the user already
+  uses) rather than editing `~/.zshrc` directly.
+
+## Milestone status
+
+### v0.1 — Project skeleton + observation
+
+#### Stage 0 — Environment bootstrap
+- [x] Detect OS, package manager, shell
+- [x] Install JDK 17 (`jdk17-openjdk`)
+- [x] Install Android Studio (`android-studio` from AUR via paru)
+- [x] Install Android SDK cmdline-tools
+- [x] Install platform-tools, platforms;android-35, build-tools;35.0.0,
+      emulator, system-images;android-35;google_apis;x86_64
+- [x] Create AVD `BlueRank_Pixel7Pro_API35`
+- [x] Persist `JAVA_HOME` / `ANDROID_HOME` / PATH (in `~/.zshrc.d/android-dev.zsh`)
+- [x] Verify `adb devices` works (emulator boots and registers)
+- [x] Save `.bluerank-env-check.md` and add to `.gitignore`
+- [x] First commit (`chore: initialize project tracker and handoff docs`)
+
+#### Stage 1 — Project structure (Gradle scaffold, no Kotlin)
+- [ ] `settings.gradle.kts`
+- [ ] root `build.gradle.kts`
+- [ ] `gradle.properties`
+- [ ] `gradle/libs.versions.toml`
+- [ ] `gradle/wrapper/gradle-wrapper.properties` + jar + `gradlew` + `gradlew.bat`
+- [ ] `app/build.gradle.kts`
+- [ ] `app/src/main/AndroidManifest.xml`
+- [ ] Empty package tree under `app/src/main/java/com/bluerank/app/`
+- [ ] `app/src/main/res/values/strings.xml`
+- [ ] `app/src/main/res/values/themes.xml`
+- [ ] `app/src/main/res/xml/backup_rules.xml`
+- [ ] `app/src/main/res/xml/data_extraction_rules.xml`
+- [ ] Update PROGRESS.md and stop for review
+
+#### Stage 2 — Foreground service skeleton (Logcat-only events)
+- [ ] `BlueRankApplication` (Hilt, notification channel creation)
+- [ ] Manifest wiring for Application class + foreground service permissions
+- [ ] `PriorityEnforcerService` (foregroundServiceType="connectedDevice",
+      LOW-importance notification, START_STICKY)
+- [ ] `BluetoothEventReceiver` parsing ACL_CONNECTED, ACL_DISCONNECTED,
+      A2DP_CONNECTION_STATE_CHANGED, HEADSET_CONNECTION_STATE_CHANGED
+- [ ] `BootReceiver` (no-op for v0.1 beyond logging)
+- [ ] Update PROGRESS.md and stop for review
+
+#### Stage 3 — Persistence layer (Room + DataStore wiring)
+- [ ] `EventLogEntry` entity + `EventLogDao` (cap at 5,000 rows)
+- [ ] `BlueRankDatabase` Room class + Hilt module
+- [ ] DataStore wrapper for `service_enabled` (and stub for `priority_list_v1`,
+      `onboarding_complete`)
+- [ ] Wire service to write events into Room
+- [ ] Update PROGRESS.md and stop for review
+
+#### Stage 4 — Minimal UI
+- [ ] `MainActivity` (Compose)
+- [ ] `HomeScreen` — master toggle + scrolling event log
+- [ ] `HomeViewModel`
+- [ ] Theme files (Material 3, light + dark)
+- [ ] `PriorityRepository` (DataStore wrapper for `service_enabled`)
+- [ ] Update PROGRESS.md and stop for review
+
+#### Stage 5 — CI + lint + README
+- [ ] ktlint config
+- [ ] detekt config
+- [ ] `.github/workflows/ci.yml` (JDK 17, Gradle cache, ktlintCheck/detekt/test/lint/assembleDebug)
+- [ ] `README.md` with build instructions
+- [ ] Verify `./gradlew ktlintCheck detekt test lint assembleDebug` locally
+- [ ] Mark v0.1 complete; update PROGRESS.md as final commit of session
+
+## Decisions log (append-only)
+
+- 2026-05-09: Stage 0 — chose AUR `android-studio` over manual tarball;
+  user has `paru` and explicitly approved.
+- 2026-05-09: Stage 0 — chose CLI-driven SDK install (cmdline-tools +
+  `sdkmanager`) instead of Android Studio's first-run GUI wizard so the
+  install was deterministic from a non-interactive session.
+- 2026-05-09: Stage 0 — chose `google_apis x86_64` system image (not
+  `google_apis_playstore`) because BlueRank doesn't need Play services
+  in v0.1 and the non-Play image lets us run as `root` if ever needed
+  for debugging. KVM accel verified.
+- 2026-05-09: Stage 0 — persisted env vars in
+  `~/.zshrc.d/android-dev.zsh` (modular pattern user already uses)
+  rather than appending to `~/.zshrc` directly.
+
+## Backlog (not yet scheduled)
+
+- Per CLAUDE.md / SPEC.md, the v0.2+ items below are tracked in SPEC.md
+  rather than expanded here; we'll only break them down in PROGRESS.md
+  when their session begins.
+- Decide on a license before v1.0 (SPEC §9)
+- Decide on crash reporting tool before v1.0 (SPEC §9)
+- App icon work in v0.6
+- Privacy policy hosting decision
+- Marketing site and Reddit announcement (v1.2)
+- Per-app routing exploration (v2.0 paid tier candidate)
+
+## Open questions for the user
+
+- (none right now — Stage 1 will start once Stage 0 is approved)

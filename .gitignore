@@ -1,0 +1,29 @@
+# Local environment / IDE — not committed
+.bluerank-env-check.md
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.gradle/
+local.properties
+captures/
+
+# Build output
+build/
+app/build/
+*/build/
+out/
+
+# Kotlin
+.kotlin/
+
+# Gradle
+gradle-app.setting
+.gradletasknamecache
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
