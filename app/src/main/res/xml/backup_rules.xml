@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Pre-Android-12 auto-backup rules. We do NOT back up the event log
+  (Room DB) — it's diagnostic-only and would leak device names off-device
+  via Google Drive. Priority list (DataStore) is small and useful to
+  restore, so we keep the default include for it.
+-->
+<full-backup-content>
+    <exclude domain="database" path="bluerank.db" />
+    <exclude domain="database" path="bluerank.db-wal" />
+    <exclude domain="database" path="bluerank.db-shm" />
+</full-backup-content>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Base manifest theme. Compose renders the actual UI with Material 3 +
+      dynamic color (Material You) — see ui/theme in v0.1 stage 4. We use
+      the platform Material theme here only so the windowing / status bar
+      defaults are sane before any Compose content draws.
+    -->
+    <style name="Theme.BlueRank" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="Theme.BlueRank.Splash" parent="Theme.BlueRank" />
+</resources>

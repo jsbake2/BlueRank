@@ -1,5 +1,6 @@
 # Local environment / IDE — not committed
 .bluerank-env-check.md
+.session.log
 
 # Android Studio / IntelliJ
 .idea/

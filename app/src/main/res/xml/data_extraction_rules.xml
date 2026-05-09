@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ backup / device-transfer rules. Mirrors backup_rules.xml:
+  exclude the event-log DB from cloud backup, allow it on
+  device-to-device transfer (so a user moving phones keeps their log).
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="bluerank.db" />
+        <exclude domain="database" path="bluerank.db-wal" />
+        <exclude domain="database" path="bluerank.db-shm" />
+    </cloud-backup>
+    <device-transfer>
+        <!-- Default: include everything. -->
+    </device-transfer>
+</data-extraction-rules>
