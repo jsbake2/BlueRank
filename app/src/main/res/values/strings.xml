@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">BlueRank</string>
+
+    <!-- Foreground service notification channel and content. -->
+    <string name="notification_channel_service_name">BlueRank service</string>
+    <string name="notification_channel_service_description">Persistent, silent notification shown while BlueRank is monitoring Bluetooth devices.</string>
+    <string name="notification_service_title">BlueRank is active</string>
+    <string name="notification_service_text_idle">Watching for Bluetooth devices…</string>
 </resources>
