@@ -4,17 +4,25 @@
 **Last updated:** 2026-05-09 by session 1
 
 ## Last session summary
-- What was done: Stage 0 (environment bootstrap) only.
-- Next concrete step: Stage 1 — scaffold the Gradle project structure
-  (build.gradle.kts, settings.gradle.kts, gradle.properties, version
-  catalog, app/build.gradle.kts, AndroidManifest.xml, basic resources).
-  No Kotlin code yet.
-- Blockers: none.
-- Decisions made (full list in "Decisions log" below): chose AUR
-  `android-studio` + CLI-driven SDK install via cmdline-tools; chose
-  `google_apis x86_64` system image for the AVD; persisted env vars in
-  a new `~/.zshrc.d/android-dev.zsh` (modular pattern the user already
-  uses) rather than editing `~/.zshrc` directly.
+- What was done: Stage 0 (environment bootstrap) and Stage 1 (Gradle
+  project scaffold). `./gradlew help` is BUILD SUCCESSFUL on Gradle
+  8.10.2 with the AGP/Kotlin/Compose/KSP/Hilt plugin set, no warnings.
+  No Kotlin source files yet — the package tree is in place via
+  `.gitkeep` markers. Pushed to `origin/main`.
+- Next concrete step: Stage 2 — implement BlueRankApplication, the
+  PriorityEnforcerService skeleton (foreground, START_STICKY, LOW
+  notification channel), BluetoothEventReceiver parsing, and
+  BootReceiver. Logcat-only events, no Room yet.
+- Blockers: none. (Note: host /tmp tmpfs is currently 100% full due to
+  user data unrelated to BlueRank — flagged to user, not a blocker for
+  this work since Gradle bootstrap was redirected to ~/.cache.)
+- Decisions made this session (see "Decisions log" for full context):
+  AUR android-studio + CLI-driven SDK install; google_apis x86_64
+  system image for the AVD; env vars in a new ~/.zshrc.d/android-dev.zsh
+  rather than editing ~/.zshrc; ktlint+detekt deferred to stage 5
+  (plugins declared in version catalog but not applied yet); pinned
+  Kotlin 2.0.21, AGP 8.7.3, Gradle 8.10.2, Compose BOM 2024.12.01,
+  Hilt 2.52, Room 2.6.1.
 
 ## Milestone status
 
@@ -34,19 +42,20 @@
 - [x] First commit (`chore: initialize project tracker and handoff docs`)
 
 #### Stage 1 — Project structure (Gradle scaffold, no Kotlin)
-- [ ] `settings.gradle.kts`
-- [ ] root `build.gradle.kts`
-- [ ] `gradle.properties`
-- [ ] `gradle/libs.versions.toml`
-- [ ] `gradle/wrapper/gradle-wrapper.properties` + jar + `gradlew` + `gradlew.bat`
-- [ ] `app/build.gradle.kts`
-- [ ] `app/src/main/AndroidManifest.xml`
-- [ ] Empty package tree under `app/src/main/java/com/bluerank/app/`
-- [ ] `app/src/main/res/values/strings.xml`
-- [ ] `app/src/main/res/values/themes.xml`
-- [ ] `app/src/main/res/xml/backup_rules.xml`
-- [ ] `app/src/main/res/xml/data_extraction_rules.xml`
-- [ ] Update PROGRESS.md and stop for review
+- [x] `settings.gradle.kts`
+- [x] root `build.gradle.kts`
+- [x] `gradle.properties`
+- [x] `gradle/libs.versions.toml`
+- [x] `gradle/wrapper/gradle-wrapper.properties` + jar + `gradlew` + `gradlew.bat`
+- [x] `app/build.gradle.kts`
+- [x] `app/src/main/AndroidManifest.xml`
+- [x] Empty package tree under `app/src/main/java/com/bluerank/app/`
+- [x] `app/src/main/res/values/strings.xml`
+- [x] `app/src/main/res/values/themes.xml`
+- [x] `app/src/main/res/xml/backup_rules.xml`
+- [x] `app/src/main/res/xml/data_extraction_rules.xml`
+- [x] `./gradlew help` smoke check passes
+- [x] Update PROGRESS.md and stop for review
 
 #### Stage 2 — Foreground service skeleton (Logcat-only events)
 - [ ] `BlueRankApplication` (Hilt, notification channel creation)
@@ -96,6 +105,24 @@
 - 2026-05-09: Stage 0 — persisted env vars in
   `~/.zshrc.d/android-dev.zsh` (modular pattern user already uses)
   rather than appending to `~/.zshrc` directly.
+- 2026-05-09: Stage 1 — pinned toolchain versions:
+  Kotlin 2.0.21, AGP 8.7.3, Gradle 8.10.2, Compose BOM 2024.12.01,
+  Hilt 2.52, Room 2.6.1, KSP 2.0.21-1.0.28, Coroutines 1.9.0, JDK 17.
+  Reason: matched-set known-good for Compose Multiplatform Compiler
+  Plugin (since K2.0) + targetSdk 35.
+- 2026-05-09: Stage 1 — bootstrapped Gradle wrapper from a tarball
+  extracted to `~/.cache/bluerank-bootstrap/gradle-8.10.2` (not /tmp,
+  which was full); the bootstrap dir can be deleted any time after
+  the wrapper jar is committed.
+- 2026-05-09: Stage 1 — deferred ktlint + detekt plugin application
+  (and config files) to stage 5; their version-catalog aliases are in
+  place so stage 5 only adds plugin applies + config files + CI.
+- 2026-05-09: Stage 1 — backup rules (`backup_rules.xml` and
+  `data_extraction_rules.xml`) explicitly exclude the future Room DB
+  (`bluerank.db`/-wal/-shm) from auto-backup and cloud backup so
+  device-name strings don't get mirrored off-device. Device transfer
+  still includes the DB so a user's diagnostic log survives a phone
+  swap.
 
 ## Backlog (not yet scheduled)
 
