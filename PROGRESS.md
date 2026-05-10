@@ -4,43 +4,74 @@
 **Last updated:** 2026-05-10 by session 2
 
 ## Last session summary
-- What was done: Stage 3 complete (persistence layer).
-  - Room: `EventLogEntry` (id, timestamp_ms, event_type, device_address,
-    device_name, details), `EventLogDao` with `insertAndTrim` capped at
-    5,000 rows (id-based trim — clock-change-safe), `BlueRankDatabase`
-    (`bluerank.db`, version 1, exportSchema=false for v0.1), and
-    `DatabaseModule` providing both via Hilt.
-  - DataStore: `SettingsRepository` with real read/write for
-    `service_enabled` and read-only stubs for `onboarding_complete`
-    (v0.4) and `priority_list_v1` (v0.3). Single top-level
-    `preferencesDataStore` delegate enforces one accessor per process.
-  - Service wiring: `BluetoothEventReceiver` refactored to emit
-    `BluetoothEvent` records via a sink (Logcat lines kept).
-    `PriorityEnforcerService` injects `EventLogDao`, runs each insert
-    through `insertAndTrim` on a service-scoped
-    `SupervisorJob + Dispatchers.IO` scope (cancelled in `onDestroy`),
-    keeping the broadcast thread free of disk I/O.
+- What was done: Stages 3 and 4 complete.
+  - Stage 3 — persistence layer.
+    - Room: `EventLogEntry` (id, timestamp_ms, event_type,
+      device_address, device_name, details), `EventLogDao` with
+      `insertAndTrim` capped at 5,000 rows (id-based trim —
+      clock-change-safe), `BlueRankDatabase` (`bluerank.db`, version 1,
+      exportSchema=false for v0.1), and `DatabaseModule` providing both
+      via Hilt.
+    - DataStore: `SettingsRepository` with real read/write for
+      `service_enabled` and read-only stubs for `onboarding_complete`
+      (v0.4) and `priority_list_v1` (v0.3). Single top-level
+      `preferencesDataStore` delegate enforces one accessor per
+      process.
+    - Service wiring: `BluetoothEventReceiver` refactored to emit
+      `BluetoothEvent` records via a sink (Logcat lines kept).
+      `PriorityEnforcerService` injects `EventLogDao`, runs each
+      insert through `insertAndTrim` on a service-scoped
+      `SupervisorJob + Dispatchers.IO` scope (cancelled in
+      `onDestroy`), keeping the broadcast thread free of disk I/O.
+  - Stage 4 — minimal UI.
+    - Compose theme: `BlueRankTheme` (dynamic color on API 31+,
+      brand-derived static light/dark schemes below) with default
+      Material 3 typography.
+    - `HomeViewModel` exposes `serviceEnabled` (StateFlow<Boolean>)
+      and the latest 200 `events` (StateFlow<List<EventLogEntry>>),
+      both `WhileSubscribed(5_000)`. `setServiceEnabled` writes the
+      DataStore flag and starts/stops the foreground service.
+    - `HomeScreen`: TopAppBar + ListItem master switch + LazyColumn
+      of timestamped event rows, with empty state. Toggle-on
+      requests `BLUETOOTH_CONNECT`/`BLUETOOTH_SCAN`/`POST_NOTIFICATIONS`
+      via `RequestMultiplePermissions`; all-denied surfaces a
+      snackbar and keeps the toggle off.
+    - `MainActivity` (`@AndroidEntryPoint` ComponentActivity,
+      edge-to-edge), wired as MAIN/LAUNCHER in the manifest.
+    - `BootReceiver` now `@AndroidEntryPoint`, injects
+      `SettingsRepository`, reads `service_enabled` via `goAsync()` +
+      a per-delivery coroutine, and starts the foreground service iff
+      the flag is true. Acts only on `BOOT_COMPLETED`
+      (`LOCKED_BOOT_COMPLETED` ignored to avoid double-start).
   - Branding: `logo.png` moved to `branding/logo.png` and committed;
     will be wired into the launcher icon at v0.4.
-  - `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL after each chunk.
-- Next concrete step: Stage 4 — minimal UI. `MainActivity` (Compose
-  entry), `HomeScreen` (master toggle bound to
-  `SettingsRepository.serviceEnabled` + scrolling event log from
-  `EventLogDao.recent`), `HomeViewModel`, Material 3 theme files
-  (light + dark). `BootReceiver` then reads `service_enabled` and
-  conditionally starts the service.
-- Blockers: none.
+  - `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL after each
+    chunk.
+- Next concrete step: Stage 5 — CI + lint + README. Apply ktlint +
+  detekt plugins (catalog aliases already exist), add their config
+  files, write `.github/workflows/ci.yml` (JDK 17, Gradle cache,
+  ktlintCheck/detekt/test/lint/assembleDebug), and a `README.md`
+  with build instructions. Verify the full check chain locally, then
+  mark v0.1 complete.
+- Blockers: none. App not yet installed/run on hardware — UI was
+  built and verified via Compose previews + assembleDebug only.
+  Manual install on the user's Pixel 7 Pro is the natural follow-up
+  before stage 5 begins.
 - Decisions made this session (full list in "Decisions log"):
   Room exportSchema=false + fallbackToDestructiveMigration for v0.1
   (revisit at v1.0); event-log trim by autoincrement id (not
-  timestamp); insertAndTrim runs every event (human-pace cost
-  negligible); `BluetoothEvent` kept free of Room/Android types so
-  v0.2 rule engine can subscribe to the same shape; service uses a
-  hand-rolled `SupervisorJob + IO` scope rather than `LifecycleService`
-  (one fewer dep, scope is trivial); DataStore key
-  `priority_list_v1` suffixed so a future JSON schema bump doesn't
-  need a DataStore migration; `branding/` directory chosen over
-  repo-root for non-shipped brand assets.
+  timestamp); insertAndTrim runs every event; `BluetoothEvent` kept
+  free of Room/Android types; service uses a hand-rolled
+  `SupervisorJob + IO` scope rather than `LifecycleService`;
+  DataStore key `priority_list_v1` suffixed for forward JSON
+  versioning; `branding/` chosen over repo-root for brand assets;
+  app-icon milestone pinned at v0.4 (overrides the 2026-05-09 v0.6
+  entry); Compose theme uses Material You dynamic color on API 31+;
+  master switch OFF uses `stopService` (not an `ACTION_STOP`
+  intent) to avoid a start-just-to-stop bounce; v0.1 stage 4 ships a
+  bare one-shot permission request at toggle-on (full UX is v0.4);
+  UI feed capped at 200 rows even though the DB cap is 5,000;
+  `BootReceiver` only acts on `BOOT_COMPLETED` post-unlock.
 
 ## Milestone status
 
@@ -95,17 +126,17 @@
 - [x] Update PROGRESS.md and stop for review
 
 #### Stage 4 — Minimal UI
-- [ ] `MainActivity` (Compose)
-- [ ] `HomeScreen` — master toggle + scrolling event log
-- [ ] `HomeViewModel` (consumes `SettingsRepository.serviceEnabled` +
+- [x] `MainActivity` (Compose)
+- [x] `HomeScreen` — master toggle + scrolling event log
+- [x] `HomeViewModel` (consumes `SettingsRepository.serviceEnabled` +
       `EventLogDao.recent`)
-- [ ] Theme files (Material 3, light + dark)
-- [ ] `BootReceiver` reads `service_enabled` and conditionally starts
+- [x] Theme files (Material 3, light + dark)
+- [x] `BootReceiver` reads `service_enabled` and conditionally starts
       the service (the deferred work flagged in stage 2)
-- [ ] Update PROGRESS.md and stop for review
+- [x] Update PROGRESS.md and stop for review
 
 Note: `SettingsRepository` (DataStore wrapper) landed in stage 3, so
-the original stage-4 line item for it is satisfied.
+the original stage-4 line item for it was satisfied early.
 
 #### Stage 5 — CI + lint + README
 - [ ] ktlint config
@@ -227,6 +258,47 @@ the original stage-4 line item for it is satisfied.
   superseded by this entry. Backlog updated accordingly. The user
   having already provided `branding/logo.png` makes v0.4 feasible
   without spinning a separate design session.
+- 2026-05-10: Stage 4 — Compose theme uses Material You
+  `dynamicLightColorScheme` / `dynamicDarkColorScheme` on API 31+.
+  Below 31 we fall back to a brand-derived static light/dark pair
+  defined in `ui/theme/Color.kt`. No `material-color-utilities`
+  dependency — the static palette was hand-tuned to roughly match
+  M3 tonal-palette steps for the BlueRank logo blue. Custom
+  Typography lands in v0.4 polish.
+- 2026-05-10: Stage 4 — master switch OFF calls `context.stopService`
+  directly rather than dispatching `PriorityEnforcerService.ACTION_STOP`
+  via `startService`. If the service isn't running (cold app, fresh
+  install), `stopService` is a no-op; `startService` would briefly
+  start the service just to stop it, flashing the foreground
+  notification. The `ACTION_STOP` path stays for future
+  notification-tap-to-stop affordance.
+- 2026-05-10: Stage 4 — runtime permissions are requested with a
+  single `RequestMultiplePermissions` call at toggle-on
+  (BLUETOOTH_CONNECT, BLUETOOTH_SCAN on API 31+; POST_NOTIFICATIONS
+  on API 33+). All-denied = snackbar + toggle stays off. No
+  rationale dialog, no settings deep-link, no per-permission
+  explanation — that's v0.4's onboarding scope. Reason this isn't
+  pure "scaffold-only": without the request the toggle would be a
+  lie (the receiver gets no broadcasts and the notification can't
+  post), which is worse than a barebones permission ask.
+- 2026-05-10: Stage 4 — `HomeViewModel` exposes the latest **200**
+  events to the UI even though the DB cap is 5,000. The full log
+  is for diagnostics (export will land in v0.6); the live feed
+  doesn't need to scroll a multi-thousand-row LazyColumn. Bumped
+  if a tester reports "I want to see more without exporting."
+- 2026-05-10: Stage 4 — both `serviceEnabled` and `events` use
+  `stateIn(viewModelScope, WhileSubscribed(5_000), …)`. The 5s
+  timeout matches the AndroidX Compose recipe and survives short
+  config changes (rotation, multi-window resize) without
+  re-subscribing the underlying DataStore / Room flows.
+- 2026-05-10: Stage 4 — `BootReceiver` ignores
+  `LOCKED_BOOT_COMPLETED` even though the manifest still filters
+  for it. The receiver is `directBootAware=false`, so we're never
+  invoked pre-unlock; LOCKED_BOOT_COMPLETED is re-delivered
+  alongside BOOT_COMPLETED post-unlock and acting on both would
+  double-start the service. The filter stays in the manifest as a
+  hint that we'll need to handle it the day we go direct-boot-aware
+  (not currently planned).
 
 ## Backlog (not yet scheduled)
 
