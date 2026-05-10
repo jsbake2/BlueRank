@@ -1,10 +1,11 @@
 # BlueRank — Project Tracker
 
-**Current milestone:** v0.1 — Project skeleton + observation
+**Current milestone:** v0.1 complete — moving into v0.2 (rule engine
++ profile enforcement)
 **Last updated:** 2026-05-10 by session 2
 
 ## Last session summary
-- What was done: Stages 3 and 4 complete.
+- What was done: Stages 3, 4, and 5 complete — **v0.1 ships**.
   - Stage 3 — persistence layer.
     - Room: `EventLogEntry` (id, timestamp_ms, event_type,
       device_address, device_name, details), `EventLogDao` with
@@ -43,20 +44,45 @@
       a per-delivery coroutine, and starts the foreground service iff
       the flag is true. Acts only on `BOOT_COMPLETED`
       (`LOCKED_BOOT_COMPLETED` ignored to avoid double-start).
+  - Stage 5 — CI + lint + README.
+    - ktlint (jlleitschuh 12.1.2) and detekt (1.23.7) applied in
+      `app/build.gradle.kts`; catalog aliases lifted into the root
+      build's plugins block.
+    - `.editorconfig` at repo root: 120-col max, trailing commas
+      enforced, ktlint `function-naming` disabled (Compose
+      PascalCase).
+    - `config/detekt/detekt.yml`: builds on default config; disables
+      `style.MagicNumber`, `naming.FunctionNaming`, and the entire
+      `formatting:` ruleset (delegated to ktlint to avoid
+      double-enforcement). `complexity.LongMethod` now ignores
+      @Composable; `style.UnusedPrivateMember` ignores @Preview.
+    - One refactor: `BluetoothEventReceiver.profileEvent` now takes
+      a `DeviceMeta(address, name)` record so the param count stays
+      under detekt's `LongParameterList` threshold without bumping
+      the rule. Two `@Suppress("TooGenericExceptionCaught")`
+      annotations added with explanatory comments on the deliberate
+      safety-boundary catches in `PriorityEnforcerService.persistEvent`
+      and `BootReceiver.onReceive`.
+    - `.github/workflows/ci.yml`: ubuntu-latest, JDK 17 (Temurin),
+      `gradle/actions/setup-gradle@v3`, runs ktlintCheck → detekt →
+      test → lint → assembleDebug as separate steps so failures
+      pinpoint the broken gate. Concurrency cancels in-flight runs
+      on the same ref. Reports uploaded as artifacts on failure.
+    - `README.md` with what BlueRank is, prerequisites, build
+      commands, the architecture diagram, and pointers to
+      CLAUDE.md / SPEC.md / PROGRESS.md.
+    - `./gradlew ktlintCheck detekt test lint assembleDebug` →
+      BUILD SUCCESSFUL.
   - Branding: `logo.png` moved to `branding/logo.png` and committed;
     will be wired into the launcher icon at v0.4.
-  - `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL after each
-    chunk.
-- Next concrete step: Stage 5 — CI + lint + README. Apply ktlint +
-  detekt plugins (catalog aliases already exist), add their config
-  files, write `.github/workflows/ci.yml` (JDK 17, Gradle cache,
-  ktlintCheck/detekt/test/lint/assembleDebug), and a `README.md`
-  with build instructions. Verify the full check chain locally, then
-  mark v0.1 complete.
-- Blockers: none. App not yet installed/run on hardware — UI was
-  built and verified via Compose previews + assembleDebug only.
-  Manual install on the user's Pixel 7 Pro is the natural follow-up
-  before stage 5 begins.
+- Next concrete step: kick off **v0.2 — rule engine + profile
+  enforcement**. First sub-step: read SPEC.md for the v0.2
+  acceptance criteria and break it down into stages here.
+- Blockers: none. App not yet installed/run on hardware — code was
+  verified via the full lint + test + build chain only. Manual
+  install on the user's Pixel 7 Pro before v0.2 work would be a good
+  smoke before any rule-engine logic gets layered on, but isn't
+  blocking.
 - Decisions made this session (full list in "Decisions log"):
   Room exportSchema=false + fallbackToDestructiveMigration for v0.1
   (revisit at v1.0); event-log trim by autoincrement id (not
@@ -71,7 +97,12 @@
   intent) to avoid a start-just-to-stop bounce; v0.1 stage 4 ships a
   bare one-shot permission request at toggle-on (full UX is v0.4);
   UI feed capped at 200 rows even though the DB cap is 5,000;
-  `BootReceiver` only acts on `BOOT_COMPLETED` post-unlock.
+  `BootReceiver` only acts on `BOOT_COMPLETED` post-unlock; ktlint
+  owns formatting end-to-end and detekt's `formatting:` rules are
+  deactivated to avoid double-enforcement; Compose-aware overrides
+  in detekt for FunctionNaming, LongMethod, and UnusedPrivateMember
+  (@Preview); two deliberate `Throwable` catches kept (with
+  `@Suppress` + comments) at process-boundary points.
 
 ## Milestone status
 
@@ -139,12 +170,29 @@ Note: `SettingsRepository` (DataStore wrapper) landed in stage 3, so
 the original stage-4 line item for it was satisfied early.
 
 #### Stage 5 — CI + lint + README
-- [ ] ktlint config
-- [ ] detekt config
-- [ ] `.github/workflows/ci.yml` (JDK 17, Gradle cache, ktlintCheck/detekt/test/lint/assembleDebug)
-- [ ] `README.md` with build instructions
-- [ ] Verify `./gradlew ktlintCheck detekt test lint assembleDebug` locally
-- [ ] Mark v0.1 complete; update PROGRESS.md as final commit of session
+- [x] ktlint config
+- [x] detekt config
+- [x] `.github/workflows/ci.yml` (JDK 17, Gradle cache, ktlintCheck/detekt/test/lint/assembleDebug)
+- [x] `README.md` with build instructions
+- [x] Verify `./gradlew ktlintCheck detekt test lint assembleDebug` locally
+- [x] Mark v0.1 complete; update PROGRESS.md as final commit of session
+
+### v0.2 — Rule engine + profile enforcement
+
+To be broken down at the start of the v0.2 work session against
+SPEC.md. High-level (per CLAUDE.md):
+
+- Pure-function `RuleEngine` taking (currently-connected devices,
+  user's priority list) → list of policy actions. Exhaustively unit
+  tested.
+- 500ms debounce before the engine reacts to overlapping
+  ACL/A2DP/HEADSET events.
+- `ProfileEnforcer` thin shim around `BluetoothA2dp.setConnectionPolicy`
+  / `BluetoothHeadset.setConnectionPolicy` (POLICY_FORBIDDEN for
+  lower-ranked devices, POLICY_ALLOWED for the winner).
+- Rule actions logged to Room alongside BT events.
+- `LICENSE` (Apache-2.0) lands with this milestone (decision
+  2026-05-09).
 
 ## Decisions log (append-only)
 
@@ -299,6 +347,43 @@ the original stage-4 line item for it was satisfied early.
   double-start the service. The filter stays in the manifest as a
   hint that we'll need to handle it the day we go direct-boot-aware
   (not currently planned).
+- 2026-05-10: Stage 5 — ktlint owns formatting end-to-end. The
+  `org.jlleitschuh.gradle.ktlint` plugin is the source of truth;
+  detekt's `formatting:` ruleset (which wraps the same engine) is
+  deactivated in `config/detekt/detekt.yml`. Reason: running both
+  caused spurious indentation diffs because each tool interprets
+  trailing-comma config slightly differently. Single-source of
+  truth eliminates the conflict.
+- 2026-05-10: Stage 5 — Compose-aware detekt overrides:
+  `naming.FunctionNaming` off (PascalCase composables),
+  `complexity.LongMethod` ignores @Composable (slot APIs +
+  remembered state push past the 60-line default without being
+  refactorable), `style.UnusedPrivateMember` ignores @Preview
+  (tooling-invoked). Reason: these are Compose ecosystem
+  conventions; flagging them produces only noise.
+- 2026-05-10: Stage 5 — kept the two `catch (t: Throwable)` blocks
+  at `PriorityEnforcerService.persistEvent` and
+  `BootReceiver.onReceive`, with `@Suppress` + explanatory comments.
+  Both are process-boundary safety nets where any uncaught failure
+  would crash a system-level thread (broadcast dispatcher / boot
+  receiver). Refactoring to typed catches isn't possible here
+  because the failure surface is open-ended (Room SQLite, IO,
+  OOM, etc.). The suppressions document intent rather than hide
+  a real lint smell.
+- 2026-05-10: Stage 5 — `.editorconfig` enforces 120-col max line
+  length and explicit trailing-comma rules. Kept narrow: just the
+  rules where ktlint defaults disagree with project convention,
+  rather than a full style override.
+- 2026-05-10: Stage 5 — CI workflow runs each gate as a named
+  step (ktlintCheck / detekt / test / lint / assembleDebug) rather
+  than a single `check` task, so a failed run shows exactly which
+  gate broke at a glance in the GitHub Actions UI. Reports are
+  uploaded only on failure to keep happy-path runs cheap.
+- 2026-05-10: v0.1 complete. Manual install on the user's Pixel 7
+  Pro is the recommended first action of the v0.2 session — the
+  app builds and the Compose previews render, but no real-device
+  validation has happened. Defer if the user wants to start v0.2
+  immediately and smoke-test with the rule engine in place.
 
 ## Backlog (not yet scheduled)
 
