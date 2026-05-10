@@ -1,7 +1,8 @@
 # BlueRank — Project Tracker
 
-**Current milestone:** v0.2 — Rule engine + profile enforcement (in
-progress: stage 1 of 5 complete)
+**Current milestone:** v0.2 — Rule engine + profile enforcement
+(stages 1-3 done; stage 4 BLOCKED — see "Open questions for the
+user")
 **Last updated:** 2026-05-10 by session 2
 
 ## Last session summary
@@ -103,19 +104,55 @@ progress: stage 1 of 5 complete)
       `RuleEngine.buildRationale`'s primitive-context bundle.
     - `./gradlew ktlintCheck detekt test lint assembleDebug` →
       BUILD SUCCESSFUL.
-- Next concrete step: **v0.2 stage 2 — schema bump + DataStore
-  priority list**. Bump Room to schema v2 (add `profile` column,
-  rename `details` → `note` to match SPEC §3.1's EventLogEntry
-  shape, add new event-type constants like `POLICY_APPLIED` and
-  `STATE_ON`). Add `PriorityListRepository` reading
-  `priority_list_v1` as pipe-separated MAC addresses. Hardcode an
-  empty default for v0.2 — UI to edit the list arrives in v0.3.
-- Blockers: none. **Strong recommendation:** install the v0.1 APK
-  on the user's Pixel 7 Pro before continuing v0.2 stages 2-5. The
-  service + receiver path is unverified on real hardware, and
-  layering ProfileEnforcer + debouncer + reconciliation on top
-  without that smoke would risk debugging multiple unverified
-  layers at once.
+  - **v0.2 stage 2 — schema + priority list.** Schema bumped to v2
+    (added `profile` column, renamed `details` → `note` per SPEC
+    §3.1; destructive migration since pre-release). Centralised
+    event-type strings in `data/db/EventType.kt` (raw BT events,
+    adapter system events, engine + enforcer events).
+    `data/prefs/BlueRankDataStore.kt` extracts the
+    `Context.bluerankDataStore` extension into one shared file so
+    multiple repos can use it without violating DataStore's "one
+    delegate per filename" rule. New `PriorityListRepository` reads
+    `priority_list_v1` as pipe-separated MAC addresses (default
+    empty). 8 `PrioritySerializer` tests cover round-trips and
+    edge cases. SettingsRepository slimmed (priority moved out).
+  - **v0.2 stage 3 — snapshot + debounce + engine pipeline.**
+    `engine/SnapshotFolder.kt` (pure function for folding a
+    BluetoothEvent into a BluetoothSnapshot). `BluetoothEvent`
+    gains `newState: ConnectionState?` (parsed inline by the
+    receiver). `service/EnginePipeline.kt` extracted from the
+    service: subscribes to `snapshotFlow.debounce(500ms)` combined
+    with the priority flow, runs `RuleEngine.evaluate`, diffs
+    against `lastDesired`, and hands changes to the apply step.
+    `computeChanges` only emits FORBIDDEN entries on first eval
+    (ALLOWED is the BT default — emitting POLICY_APPLIED for it
+    would be misleading). 17 new tests across SnapshotFolder + diff.
+  - **v0.2 stage 4 — ProfileEnforcer wired in (STUB).** EnginePipeline
+    now hands every change to ProfileEnforcer.apply(); the service
+    creates the enforcer in onCreate (binds BT profile proxies) and
+    unbinds in onDestroy. **The apply() body is a stub** — see the
+    blocking architectural finding immediately below.
+- **Stage 4 blocking finding (2026-05-10):** verified via
+  `javap -p` against `$ANDROID_HOME/platforms/android-35/android.jar`
+  that `BluetoothA2dp.setConnectionPolicy`,
+  `BluetoothHeadset.setConnectionPolicy`, and
+  `BluetoothProfile.CONNECTION_POLICY_*` constants are **not**
+  present in the public SDK. CLAUDE.md asserts "public APIs since
+  31"; that is incorrect. The methods exist only as `@SystemApi @hide`
+  and require `BLUETOOTH_PRIVILEGED` (signature|privileged), which
+  a Play-Store-distributed app cannot hold. CLAUDE.md also forbids
+  reflection on @hide APIs, so we cannot route around the omission.
+  The architecture is intact (engine → diff → enforcer.apply), but
+  the apply step has no public mechanism to actually enforce. v0.2
+  cannot be "done" without a user decision on how to proceed; see
+  the "Open questions" section.
+- Next concrete step: **user input required** on the enforcement
+  mechanism. Stage 5 (reconciliation + cleanup) is implementable
+  on top of the current stub but doesn't change the underlying
+  blocker. v0.3 (priority list UI) is also implementable on top —
+  the engine pipeline runs, the event log shows what the engine
+  would do, only the actual BT-system change is missing.
+- Blockers: see above. v0.1 still not validated on hardware.
 - Decisions made this session (full list in "Decisions log"):
   Room exportSchema=false + fallbackToDestructiveMigration for v0.1
   (revisit at v1.0); event-log trim by autoincrement id (not
@@ -228,33 +265,36 @@ the original stage-4 line item for it was satisfied early.
 - [x] Update PROGRESS.md
 
 #### Stage 2 — Room schema bump + DataStore priority list
-- [ ] Bump `BlueRankDatabase` to version 2: add `profile` column,
-      rename `details` → `note` to match SPEC §3.1, add new event-type
-      constants (`POLICY_APPLIED`, `STATE_ON`, `SERVICE_STOPPED`)
-- [ ] `PriorityListRepository` (DataStore wrapper) reading
+- [x] Bump `BlueRankDatabase` to version 2 (added `profile` column,
+      renamed `details` → `note`, added POLICY_APPLIED /
+      POLICY_FAILED / SERVICE_STARTED / SERVICE_STOPPED /
+      ADAPTER_STATE_ON / ADAPTER_STATE_OFF event-type constants)
+- [x] `PriorityListRepository` (DataStore wrapper) reading
       `priority_list_v1` as pipe-separated MAC addresses; default
-      empty for v0.2 (UI lands in v0.3)
-- [ ] Repository unit tests for serialization edge cases
-- [ ] Update PROGRESS.md
+      empty
+- [x] Repository unit tests for serialization edge cases (8 cases)
+- [x] Update PROGRESS.md
 
 #### Stage 3 — Debouncer + service integration
-- [ ] Service maintains a `MutableStateFlow<BluetoothSnapshot>`
-      reflecting current connection state for both profiles
-- [ ] `BluetoothEvent` stream is folded into snapshot mutations
-- [ ] 500ms trailing-edge debouncer before the engine fires
-- [ ] Engine outputs persisted to event log as `POLICY_APPLIED`
-      rows with the rationale string in `note`
-- [ ] Update PROGRESS.md
+- [x] Service maintains a `MutableStateFlow<BluetoothSnapshot>`
+- [x] `BluetoothEvent` stream is folded into snapshot mutations
+      via `engine/SnapshotFolder.kt` (10 unit tests)
+- [x] 500ms trailing-edge debouncer before the engine fires
+- [x] Engine outputs diff'd by `computeChanges` (7 unit tests) and
+      passed to the enforcer (which persists POLICY_APPLIED /
+      POLICY_FAILED rows)
+- [x] EnginePipeline extracted from the service for testability
+- [x] Update PROGRESS.md
 
 #### Stage 4 — ProfileEnforcer
-- [ ] Bind to `BluetoothA2dp` and `BluetoothHeadset` proxies via
+- [x] Bind to `BluetoothA2dp` and `BluetoothHeadset` proxies via
       `BluetoothAdapter.getProfileProxy`
-- [ ] `applyAction(DesiredPolicy)` calls
-      `setConnectionPolicy(device, target)` (public API since 31)
-- [ ] Diff incoming policy list against last-applied state to avoid
-      redundant calls
-- [ ] Wrap every BT call in `try { } catch (SecurityException)`
-- [ ] Update PROGRESS.md
+- [x] `apply(DesiredPolicy)` is wired into EnginePipeline; service
+      creates the enforcer in onCreate and unbinds in onDestroy
+- **BLOCKED**: setConnectionPolicy is not in the public SDK (see
+  blocking finding above). The current implementation logs
+  POLICY_FAILED for every change. Architecture intact; only the
+  apply() body needs replacing once a mechanism is chosen.
 
 #### Stage 5 — Reconciliation + cleanup
 - [ ] Listen for `BluetoothAdapter.ACTION_STATE_CHANGED`; on
@@ -262,7 +302,14 @@ the original stage-4 line item for it was satisfied early.
       `BluetoothManager.getConnectedDevices(...)` and re-evaluate
 - [ ] On service stop: emit `evaluate(empty snapshot, priority)` →
       restore POLICY_ALLOWED for every managed device, then teardown
-- [ ] Mark v0.2 complete; update PROGRESS.md as final commit of session
+- [ ] Mark v0.2 complete; update PROGRESS.md as final commit of
+      session
+
+(Stage 5 is implementable on top of the current stub — the
+read-only side of getConnectedDevices works fine, and "restore
+ALLOWED on shutdown" is a no-op anyway when the apply step is a
+stub. Deferring until the stage-4 mechanism is decided so we don't
+accumulate dependent code.)
 
 ## Decisions log (append-only)
 
@@ -517,4 +564,47 @@ the original stage-4 line item for it was satisfied early.
 
 ## Open questions for the user
 
-- (none right now)
+- **2026-05-10 — Enforcement mechanism (BLOCKING for v0.2 completion).**
+  CLAUDE.md says to use `BluetoothA2dp.setConnectionPolicy` /
+  `BluetoothHeadset.setConnectionPolicy` ("public APIs since 31").
+  Verified via `javap -p` against `android-35/android.jar` that
+  these methods are NOT in the public SDK — they exist only as
+  `@SystemApi @hide` and require `BLUETOOTH_PRIVILEGED` (a
+  signature|privileged permission a Play-Store-distributed app
+  cannot hold). The public BluetoothA2dp / BluetoothHeadset surface
+  in API 35 is read-only (getConnectedDevices, getConnectionState,
+  isA2dpPlaying, etc.). Per-device policy management is not
+  exposed.
+
+  This invalidates v0.2's central design. Options:
+
+    1. **Reflection on the @hide methods.** Explicitly forbidden by
+       CLAUDE.md ("No reflection / hidden @hide APIs"); also a
+       Play Store risk and brittle across OEMs / Android versions.
+    2. **AccessibilityService route** (drive Bluetooth Settings
+       from accessibility events). CLAUDE.md flags this as the #1
+       reason BT utility apps get rejected from Play Store.
+    3. **Unpair / repair as a coarse policy proxy.** `removeBond` is
+       in the public SDK but is way too disruptive for "transient
+       low priority"; users would have to re-pair manually.
+    4. **Audio routing only, not connection routing.**
+       `MediaRouter2` / `AudioManager#setCommunicationDevice` (API
+       31+) lets the OWN app pick which output to use, but doesn't
+       reroute system-wide audio across other apps. Doesn't satisfy
+       the SPEC's "headset wins for Spotify too" promise.
+    5. **Reframe BlueRank as observation-only.** Ship v0.1 as the
+       full product (event log + transparency), drop the policy-
+       enforcement promise. Loses the core value prop.
+    6. **Pivot to companion-device or quick-tile UX:** the app
+       can't enforce policy automatically, but can offer a one-tap
+       "switch to headset" tile that uses the public connect/
+       disconnect surface (which is also @hide for direct device
+       calls — same problem at smaller scope).
+
+  Recommended next move: 30-minute spike to verify whether
+  `BluetoothManager.getConnectedDevices(BluetoothProfile.HEADSET)`
+  returning a list lets us at least observe state for the v0.1
+  feature, then a product-level decision among the options above.
+  The architecture (engine, snapshot, debounce, pipeline) all stays
+  put regardless — it's only `ProfileEnforcer.apply()` that needs
+  swapping.
