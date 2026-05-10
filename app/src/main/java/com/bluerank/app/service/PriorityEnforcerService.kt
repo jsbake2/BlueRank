@@ -19,6 +19,7 @@ import com.bluerank.app.BlueRankApplication
 import com.bluerank.app.R
 import com.bluerank.app.bluetooth.BluetoothEvent
 import com.bluerank.app.bluetooth.BluetoothEventReceiver
+import com.bluerank.app.bluetooth.ProfileEnforcer
 import com.bluerank.app.data.db.EventLogDao
 import com.bluerank.app.data.db.EventLogEntry
 import com.bluerank.app.data.prefs.PriorityListRepository
@@ -54,6 +55,7 @@ class PriorityEnforcerService : Service() {
     private val snapshotFlow = MutableStateFlow(BluetoothSnapshot())
 
     private lateinit var bluetoothReceiver: BluetoothEventReceiver
+    private lateinit var profileEnforcer: ProfileEnforcer
     private lateinit var enginePipeline: EnginePipeline
     private var bluetoothReceiverRegistered = false
 
@@ -65,7 +67,8 @@ class PriorityEnforcerService : Service() {
         startForeground(BlueRankApplication.NOTIFICATION_ID_SERVICE, buildNotification())
         bluetoothReceiver = BluetoothEventReceiver(::handleEvent)
         registerBluetoothReceiver()
-        enginePipeline = EnginePipeline(eventLogDao, priorityListRepository, serviceScope)
+        profileEnforcer = ProfileEnforcer(applicationContext, eventLogDao).also { it.bind() }
+        enginePipeline = EnginePipeline(priorityListRepository, profileEnforcer, serviceScope)
         enginePipeline.start(snapshotFlow)
     }
 
@@ -87,6 +90,7 @@ class PriorityEnforcerService : Service() {
     override fun onDestroy() {
         Log.i(TAG, "onDestroy")
         unregisterBluetoothReceiver()
+        if (::profileEnforcer.isInitialized) profileEnforcer.unbind()
         serviceScope.cancel()
         super.onDestroy()
     }

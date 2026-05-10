@@ -4,16 +4,12 @@
 package com.bluerank.app.service
 
 import android.util.Log
-import com.bluerank.app.data.db.EventLogDao
-import com.bluerank.app.data.db.EventLogEntry
-import com.bluerank.app.data.db.EventProfile
-import com.bluerank.app.data.db.EventType
+import com.bluerank.app.bluetooth.ProfileEnforcer
 import com.bluerank.app.data.prefs.PriorityListRepository
 import com.bluerank.app.engine.BluetoothSnapshot
 import com.bluerank.app.engine.DesiredPolicy
 import com.bluerank.app.engine.PolicyTarget
 import com.bluerank.app.engine.PriorityList
-import com.bluerank.app.engine.Profile
 import com.bluerank.app.engine.RuleEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
@@ -22,13 +18,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 
-// Owns the snapshot → debounce → engine → diff → apply pipeline.
-// Extracted from PriorityEnforcerService so the service stays focused on
-// Android lifecycle concerns and so v0.2 stage 4 can plug a real
-// ProfileEnforcer into `applyChanges` without churning service code.
+// Owns the snapshot → debounce → engine → diff → enforce pipeline.
+// Extracted from PriorityEnforcerService so the service stays focused
+// on Android lifecycle concerns and so the apply step is swappable
+// (in tests, in dry-run modes, etc.).
+//
+// The actual `setConnectionPolicy` calls + POLICY_APPLIED /
+// POLICY_FAILED logging live in ProfileEnforcer; this class only
+// orchestrates the flow.
 class EnginePipeline(
-    private val eventLogDao: EventLogDao,
     private val priorityListRepository: PriorityListRepository,
+    private val profileEnforcer: ProfileEnforcer,
     private val scope: CoroutineScope,
 ) {
     private var lastDesired: List<DesiredPolicy> = emptyList()
@@ -59,27 +59,7 @@ class EnginePipeline(
             "Engine produced ${changes.size} change(s): " +
                 changes.joinToString { "${it.deviceAddress}/${it.profile}=${it.target}" },
         )
-        changes.forEach { policy -> persistDesiredPolicy(policy) }
-    }
-
-    private suspend fun persistDesiredPolicy(policy: DesiredPolicy) {
-        // Deliberate catch-all at the persistence boundary — same reasoning
-        // as PriorityEnforcerService.persistEvent.
-        @Suppress("TooGenericExceptionCaught")
-        try {
-            eventLogDao.insertAndTrim(
-                EventLogEntry(
-                    timestampMs = System.currentTimeMillis(),
-                    eventType = EventType.POLICY_APPLIED,
-                    deviceAddress = policy.deviceAddress,
-                    deviceName = null,
-                    profile = profileColumnName(policy.profile),
-                    note = "${policy.target}: ${policy.rationale}",
-                ),
-            )
-        } catch (t: Throwable) {
-            Log.w(TAG, "Failed to persist POLICY_APPLIED for ${policy.deviceAddress}", t)
-        }
+        changes.forEach { policy -> profileEnforcer.apply(policy) }
     }
 
     private companion object {
@@ -110,9 +90,3 @@ internal fun computeChanges(
         }
     }
 }
-
-private fun profileColumnName(profile: Profile): String =
-    when (profile) {
-        Profile.A2DP -> EventProfile.A2DP
-        Profile.HEADSET -> EventProfile.HEADSET
-    }
