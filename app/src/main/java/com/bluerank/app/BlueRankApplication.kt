@@ -10,7 +10,6 @@ import dagger.hilt.android.HiltAndroidApp
 // never has to special-case "channel not yet ready".
 @HiltAndroidApp
 class BlueRankApplication : Application() {
-
     override fun onCreate() {
         super.onCreate()
         ensureServiceNotificationChannel()
@@ -19,14 +18,15 @@ class BlueRankApplication : Application() {
     private fun ensureServiceNotificationChannel() {
         val mgr = getSystemService(NotificationManager::class.java) ?: return
         if (mgr.getNotificationChannel(CHANNEL_ID_SERVICE) != null) return
-        val channel = NotificationChannel(
-            CHANNEL_ID_SERVICE,
-            getString(R.string.notification_channel_service_name),
-            NotificationManager.IMPORTANCE_LOW,
-        ).apply {
-            description = getString(R.string.notification_channel_service_description)
-            setShowBadge(false)
-        }
+        val channel =
+            NotificationChannel(
+                CHANNEL_ID_SERVICE,
+                getString(R.string.notification_channel_service_name),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = getString(R.string.notification_channel_service_description)
+                setShowBadge(false)
+            }
         mgr.createNotificationChannel(channel)
     }
 

@@ -20,11 +20,13 @@ import javax.inject.Inject
 // enabled the service").
 @AndroidEntryPoint
 class BootReceiver : BroadcastReceiver() {
-
     @Inject
     lateinit var settings: SettingsRepository
 
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
         val action = intent.action ?: return
         if (action != Intent.ACTION_BOOT_COMPLETED &&
             action != Intent.ACTION_LOCKED_BOOT_COMPLETED
@@ -45,6 +47,10 @@ class BootReceiver : BroadcastReceiver() {
         // lifetime past onReceive(), and pending.finish() in the
         // finally block lets the OS reclaim the process.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            // Deliberate catch-all: the receiver is a process-boundary and
+            // any uncaught failure here would crash a system-level
+            // BroadcastReceiver thread on every boot. Log and move on.
+            @Suppress("TooGenericExceptionCaught")
             try {
                 val enabled = settings.serviceEnabled.first()
                 if (enabled) {

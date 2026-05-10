@@ -32,7 +32,6 @@ import javax.inject.Inject
 // rows). Rule engine + ProfileEnforcer land in v0.2.
 @AndroidEntryPoint
 class PriorityEnforcerService : Service() {
-
     @Inject
     lateinit var eventLogDao: EventLogDao
 
@@ -55,7 +54,11 @@ class PriorityEnforcerService : Service() {
         registerBluetoothReceiver()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
         Log.i(TAG, "onStartCommand action=${intent?.action} flags=$flags startId=$startId")
         if (intent?.action == ACTION_STOP) {
             stopSelfSafely()
@@ -75,6 +78,11 @@ class PriorityEnforcerService : Service() {
 
     private fun persistEvent(event: BluetoothEvent) {
         serviceScope.launch {
+            // Deliberate catch-all: this is the safety boundary between the
+            // BroadcastReceiver thread and the DB. Any failure here (Room
+            // SQLite, IO, OOM) must not propagate or the service would die
+            // mid-receive and miss subsequent events.
+            @Suppress("TooGenericExceptionCaught")
             try {
                 eventLogDao.insertAndTrim(event.toEntity())
             } catch (t: Throwable) {
@@ -85,12 +93,13 @@ class PriorityEnforcerService : Service() {
 
     private fun registerBluetoothReceiver() {
         if (bluetoothReceiverRegistered) return
-        val filter = IntentFilter().apply {
-            addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
-            addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
-            addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
-            addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
-        }
+        val filter =
+            IntentFilter().apply {
+                addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+                addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+                addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+                addAction(BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED)
+            }
         // BT broadcasts are protected, but we still flag NOT_EXPORTED on
         // API 33+ to make intent crystal clear. SecurityException can
         // bubble up if BLUETOOTH_CONNECT was revoked between the master
@@ -143,10 +152,16 @@ class PriorityEnforcerService : Service() {
         const val ACTION_STOP = "com.bluerank.app.action.STOP_SERVICE"
 
         fun startIntent(context: Context): Intent =
-            Intent(context, PriorityEnforcerService::class.java).setAction(ACTION_START)
+            Intent(
+                context,
+                PriorityEnforcerService::class.java,
+            ).setAction(ACTION_START)
 
         fun stopIntent(context: Context): Intent =
-            Intent(context, PriorityEnforcerService::class.java).setAction(ACTION_STOP)
+            Intent(
+                context,
+                PriorityEnforcerService::class.java,
+            ).setAction(ACTION_STOP)
     }
 }
 

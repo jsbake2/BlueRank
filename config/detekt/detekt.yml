@@ -1,0 +1,49 @@
+build:
+  maxIssues: 0
+
+# We build on top of detekt's default config (buildUponDefaultConfig = true),
+# so this file only carries deltas. Add narrow overrides as concrete
+# false-positives appear during real review — do not pre-emptively relax
+# rules that haven't fired yet.
+
+style:
+  MagicNumber:
+    # Compose densities, durations, sleep millis, status codes, and our
+    # event-log MAX_ROWS constant are all "magic" by detekt's default
+    # interpretation. Disabling globally keeps signal in the rule —
+    # we'll re-enable with a cleaned exclusion list once the codebase
+    # is large enough to justify it.
+    active: false
+  ReturnCount:
+    # BroadcastReceiver onReceive routinely guard-clauses several
+    # actions; default of 2 is too tight.
+    max: 4
+  UnusedPrivateMember:
+    # @Preview composables are invoked by tooling, not by app code, so
+    # they look unused to static analysis.
+    ignoreAnnotated: ['Preview']
+
+naming:
+  FunctionNaming:
+    # @Composable functions are PascalCase by convention; the Compose
+    # ecosystem (Material, Foundation, AndroidX previews, R8 keep
+    # rules) all assume this. ktlint's `function-naming` rule is also
+    # disabled in .editorconfig for the same reason.
+    active: false
+
+complexity:
+  LongMethod:
+    # @Composable functions naturally exceed 60 lines once you have
+    # nested layouts, slot APIs, and remembered state — none of which
+    # is meaningfully refactorable into "shorter" helpers without
+    # losing readability. Non-composable methods still get the
+    # default cap.
+    ignoreAnnotated: ['Composable']
+
+formatting:
+  # ktlint owns formatting (applied as the org.jlleitschuh.gradle.ktlint
+  # plugin). detekt-formatting wraps the same engine and double-enforces
+  # rules with slightly different config interpretation, which creates
+  # spurious diffs (e.g. trailing-comma indentation). Deactivate the
+  # whole ruleset here and rely on the dedicated plugin.
+  active: false

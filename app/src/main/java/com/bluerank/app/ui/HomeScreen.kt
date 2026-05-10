@@ -76,47 +76,51 @@ private fun HomeScreenContent(
     val coroutineScope = rememberCoroutineScope()
     val permissionDeniedMessage = stringResource(R.string.home_permission_denied)
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) { results ->
-        // POST_NOTIFICATIONS denial just means the persistent notification
-        // is hidden; the service still runs. Bluetooth denial means the
-        // receiver gets no broadcasts. We require at least one grant before
-        // flipping the toggle on so the user sees the snackbar instead of
-        // an inert "on" state.
-        val anyGranted = results.values.any { it }
-        if (anyGranted) {
-            onSetEnabled(true)
-        } else {
-            coroutineScope.launch { snackbarHostState.showSnackbar(permissionDeniedMessage) }
+    val permissionLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions(),
+        ) { results ->
+            // POST_NOTIFICATIONS denial just means the persistent notification
+            // is hidden; the service still runs. Bluetooth denial means the
+            // receiver gets no broadcasts. We require at least one grant before
+            // flipping the toggle on so the user sees the snackbar instead of
+            // an inert "on" state.
+            val anyGranted = results.values.any { it }
+            if (anyGranted) {
+                onSetEnabled(true)
+            } else {
+                coroutineScope.launch { snackbarHostState.showSnackbar(permissionDeniedMessage) }
+            }
         }
-    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.home_title)) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                    ),
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
         ) {
             MasterSwitchRow(
                 enabled = enabled,
                 onToggle = { newValue ->
                     if (newValue) {
                         val needed = requiredRuntimePermissions()
-                        val missing = needed.filter { perm ->
-                            ContextCompat.checkSelfPermission(context, perm) !=
-                                PackageManager.PERMISSION_GRANTED
-                        }
+                        val missing =
+                            needed.filter { perm ->
+                                ContextCompat.checkSelfPermission(context, perm) !=
+                                    PackageManager.PERMISSION_GRANTED
+                            }
                         if (missing.isEmpty()) {
                             onSetEnabled(true)
                         } else {
@@ -140,10 +144,14 @@ private fun MasterSwitchRow(
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
 ) {
-    val supporting = stringResource(
-        if (enabled) R.string.home_master_switch_supporting_on
-        else R.string.home_master_switch_supporting_off,
-    )
+    val supporting =
+        stringResource(
+            if (enabled) {
+                R.string.home_master_switch_supporting_on
+            } else {
+                R.string.home_master_switch_supporting_off
+            },
+        )
     ListItem(
         headlineContent = { Text(stringResource(R.string.home_master_switch_label)) },
         supportingContent = { Text(supporting) },
@@ -159,9 +167,10 @@ private fun EventLogHeader() {
         text = stringResource(R.string.home_event_log_header),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
     )
 }
 
@@ -169,9 +178,10 @@ private fun EventLogHeader() {
 private fun EventLogList(events: List<EventLogEntry>) {
     if (events.isEmpty()) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -245,15 +255,16 @@ private fun formatTimestamp(millis: Long): String =
         Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()),
     )
 
-private fun requiredRuntimePermissions(): List<String> = buildList {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        add(Manifest.permission.BLUETOOTH_CONNECT)
-        add(Manifest.permission.BLUETOOTH_SCAN)
+private fun requiredRuntimePermissions(): List<String> =
+    buildList {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            add(Manifest.permission.BLUETOOTH_CONNECT)
+            add(Manifest.permission.BLUETOOTH_SCAN)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            add(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        add(Manifest.permission.POST_NOTIFICATIONS)
-    }
-}
 
 @Preview(showBackground = true, name = "Empty event log")
 @Composable
@@ -273,32 +284,33 @@ private fun HomeScreenActivePreview() {
     BlueRankTheme(dynamicColor = false) {
         HomeScreenContent(
             enabled = true,
-            events = listOf(
-                EventLogEntry(
-                    id = 3,
-                    timestampMs = 1_715_295_131_000L,
-                    eventType = "A2DP_STATE",
-                    deviceAddress = "04:11:E1:33:AA:BB",
-                    deviceName = "Pixel Buds Pro 2",
-                    details = "DISCONNECTED -> CONNECTED",
+            events =
+                listOf(
+                    EventLogEntry(
+                        id = 3,
+                        timestampMs = 1_715_295_131_000L,
+                        eventType = "A2DP_STATE",
+                        deviceAddress = "04:11:E1:33:AA:BB",
+                        deviceName = "Pixel Buds Pro 2",
+                        details = "DISCONNECTED -> CONNECTED",
+                    ),
+                    EventLogEntry(
+                        id = 2,
+                        timestampMs = 1_715_295_125_000L,
+                        eventType = "ACL_CONNECTED",
+                        deviceAddress = "04:11:E1:33:AA:BB",
+                        deviceName = "Pixel Buds Pro 2",
+                        details = null,
+                    ),
+                    EventLogEntry(
+                        id = 1,
+                        timestampMs = 1_715_294_900_000L,
+                        eventType = "ACL_DISCONNECTED",
+                        deviceAddress = "FC:58:FA:11:22:33",
+                        deviceName = "Mazda CX-5",
+                        details = null,
+                    ),
                 ),
-                EventLogEntry(
-                    id = 2,
-                    timestampMs = 1_715_295_125_000L,
-                    eventType = "ACL_CONNECTED",
-                    deviceAddress = "04:11:E1:33:AA:BB",
-                    deviceName = "Pixel Buds Pro 2",
-                    details = null,
-                ),
-                EventLogEntry(
-                    id = 1,
-                    timestampMs = 1_715_294_900_000L,
-                    eventType = "ACL_DISCONNECTED",
-                    deviceAddress = "FC:58:FA:11:22:33",
-                    deviceName = "Mazda CX-5",
-                    details = null,
-                ),
-            ),
             onSetEnabled = {},
         )
     }

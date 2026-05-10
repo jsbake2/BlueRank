@@ -1,0 +1,26 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+
+[*.{kt,kts}]
+indent_size = 4
+max_line_length = 120
+
+# Compose @Composable functions are PascalCase by convention; this is the
+# documented exception to ktlint's function-naming rule. Disabling globally
+# rather than per-file keeps the override discoverable and avoids per-file
+# @Suppress noise.
+ktlint_standard_function-naming = disabled
+
+# Allow our trailing-comma style — ktlint defaults are fine, just being
+# explicit so the rule never gets flipped accidentally.
+ktlint_standard_trailing-comma-on-call-site = enabled
+ktlint_standard_trailing-comma-on-declaration-site = enabled
+
+[*.{xml,yml,yaml,json,md}]
+indent_size = 2

@@ -18,45 +18,48 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
-class HomeViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val settings: SettingsRepository,
-    eventLogDao: EventLogDao,
-) : ViewModel() {
+class HomeViewModel
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+        private val settings: SettingsRepository,
+        eventLogDao: EventLogDao,
+    ) : ViewModel() {
+        val serviceEnabled: StateFlow<Boolean> =
+            settings.serviceEnabled
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MS), false)
 
-    val serviceEnabled: StateFlow<Boolean> = settings.serviceEnabled
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MS), false)
-
-    val events: StateFlow<List<EventLogEntry>> = eventLogDao.recent(EVENT_LIMIT)
-        .stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MS),
-            emptyList(),
-        )
-
-    fun setServiceEnabled(enabled: Boolean) {
-        viewModelScope.launch {
-            settings.setServiceEnabled(enabled)
-            if (enabled) {
-                ContextCompat.startForegroundService(
-                    context,
-                    PriorityEnforcerService.startIntent(context),
+        val events: StateFlow<List<EventLogEntry>> =
+            eventLogDao.recent(EVENT_LIMIT)
+                .stateIn(
+                    viewModelScope,
+                    SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MS),
+                    emptyList(),
                 )
-            } else {
-                // stopService over startService(stopIntent) so we don't briefly
-                // start the service just to stop it when the user toggles off
-                // a service that wasn't running.
-                context.stopService(Intent(context, PriorityEnforcerService::class.java))
+
+        fun setServiceEnabled(enabled: Boolean) {
+            viewModelScope.launch {
+                settings.setServiceEnabled(enabled)
+                if (enabled) {
+                    ContextCompat.startForegroundService(
+                        context,
+                        PriorityEnforcerService.startIntent(context),
+                    )
+                } else {
+                    // stopService over startService(stopIntent) so we don't briefly
+                    // start the service just to stop it when the user toggles off
+                    // a service that wasn't running.
+                    context.stopService(Intent(context, PriorityEnforcerService::class.java))
+                }
             }
         }
-    }
 
-    private companion object {
-        // Cap the live UI feed; the DB still keeps up to 5,000 rows.
-        const val EVENT_LIMIT = 200
+        private companion object {
+            // Cap the live UI feed; the DB still keeps up to 5,000 rows.
+            const val EVENT_LIMIT = 200
 
-        // Survive short config changes (rotation, multi-window resize)
-        // without re-subscribing every flow.
-        const val SUBSCRIPTION_TIMEOUT_MS = 5_000L
+            // Survive short config changes (rotation, multi-window resize)
+            // without re-subscribing every flow.
+            const val SUBSCRIPTION_TIMEOUT_MS = 5_000L
+        }
     }
-}

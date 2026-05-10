@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 abstract class EventLogDao {
-
     @Insert
     abstract suspend fun insert(entry: EventLogEntry): Long
 
@@ -25,7 +24,10 @@ abstract class EventLogDao {
     abstract suspend fun trim(keep: Int)
 
     @Transaction
-    open suspend fun insertAndTrim(entry: EventLogEntry, keep: Int = MAX_ROWS) {
+    open suspend fun insertAndTrim(
+        entry: EventLogEntry,
+        keep: Int = MAX_ROWS,
+    ) {
         insert(entry)
         trim(keep)
     }

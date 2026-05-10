@@ -21,31 +21,33 @@ import android.util.Log
 class BluetoothEventReceiver(
     private val onEvent: (BluetoothEvent) -> Unit,
 ) : BroadcastReceiver() {
-
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
         val now = System.currentTimeMillis()
         val device = extractDevice(intent)
-        val address = device?.address
-        val name = safeName(device)
+        val meta = DeviceMeta(address = device?.address, name = safeName(device))
 
-        val event = when (val action = intent.action) {
-            BluetoothDevice.ACTION_ACL_CONNECTED -> {
-                Log.i(TAG, "ACL_CONNECTED ${address ?: "?"} (${name ?: "?"})")
-                BluetoothEvent(now, BluetoothEvent.TYPE_ACL_CONNECTED, address, name, null)
+        val event =
+            when (val action = intent.action) {
+                BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                    Log.i(TAG, "ACL_CONNECTED ${meta.address ?: "?"} (${meta.name ?: "?"})")
+                    BluetoothEvent(now, BluetoothEvent.TYPE_ACL_CONNECTED, meta.address, meta.name, null)
+                }
+                BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                    Log.i(TAG, "ACL_DISCONNECTED ${meta.address ?: "?"} (${meta.name ?: "?"})")
+                    BluetoothEvent(now, BluetoothEvent.TYPE_ACL_DISCONNECTED, meta.address, meta.name, null)
+                }
+                BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED ->
+                    profileEvent(now, BluetoothEvent.TYPE_A2DP_STATE, "A2DP", meta, intent)
+                BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED ->
+                    profileEvent(now, BluetoothEvent.TYPE_HEADSET_STATE, "HEADSET", meta, intent)
+                else -> {
+                    Log.w(TAG, "Unhandled action: $action")
+                    null
+                }
             }
-            BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
-                Log.i(TAG, "ACL_DISCONNECTED ${address ?: "?"} (${name ?: "?"})")
-                BluetoothEvent(now, BluetoothEvent.TYPE_ACL_DISCONNECTED, address, name, null)
-            }
-            BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED ->
-                profileEvent(now, BluetoothEvent.TYPE_A2DP_STATE, "A2DP", address, name, intent)
-            BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED ->
-                profileEvent(now, BluetoothEvent.TYPE_HEADSET_STATE, "HEADSET", address, name, intent)
-            else -> {
-                Log.w(TAG, "Unhandled action: $action")
-                null
-            }
-        }
 
         if (event != null) onEvent(event)
     }
@@ -54,16 +56,17 @@ class BluetoothEventReceiver(
         timestampMs: Long,
         type: String,
         logTag: String,
-        address: String?,
-        name: String?,
+        meta: DeviceMeta,
         intent: Intent,
     ): BluetoothEvent {
         val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
         val previous = intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1)
         val transition = "${decodeState(previous)} -> ${decodeState(state)}"
-        Log.i(TAG, "${logTag}_STATE ${address ?: "?"} (${name ?: "?"}) $transition")
-        return BluetoothEvent(timestampMs, type, address, name, transition)
+        Log.i(TAG, "${logTag}_STATE ${meta.address ?: "?"} (${meta.name ?: "?"}) $transition")
+        return BluetoothEvent(timestampMs, type, meta.address, meta.name, transition)
     }
+
+    private data class DeviceMeta(val address: String?, val name: String?)
 
     private fun extractDevice(intent: Intent): BluetoothDevice? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

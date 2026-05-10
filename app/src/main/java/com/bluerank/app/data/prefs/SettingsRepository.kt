@@ -21,32 +21,34 @@ private val Context.bluerankDataStore: DataStore<Preferences> by preferencesData
 )
 
 @Singleton
-class SettingsRepository @Inject constructor(
-    @ApplicationContext context: Context,
-) {
-    private val store = context.bluerankDataStore
+class SettingsRepository
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+    ) {
+        private val store = context.bluerankDataStore
 
-    val serviceEnabled: Flow<Boolean> = store.data.map { it[Keys.SERVICE_ENABLED] ?: false }
+        val serviceEnabled: Flow<Boolean> = store.data.map { it[Keys.SERVICE_ENABLED] ?: false }
 
-    suspend fun setServiceEnabled(enabled: Boolean) {
-        store.edit { it[Keys.SERVICE_ENABLED] = enabled }
+        suspend fun setServiceEnabled(enabled: Boolean) {
+            store.edit { it[Keys.SERVICE_ENABLED] = enabled }
+        }
+
+        // Read-only stubs for keys that other milestones own:
+        //   onboarding_complete  → written by v0.4 onboarding flow
+        //   priority_list_v1     → written by v0.3 priority-list UI
+        // Exposed now so downstream code can subscribe without waiting for
+        // those milestones; the "_v1" suffix on the priority list lets us
+        // version the JSON schema without a DataStore migration.
+        val onboardingComplete: Flow<Boolean> =
+            store.data.map { it[Keys.ONBOARDING_COMPLETE] ?: false }
+
+        val priorityListJson: Flow<String?> =
+            store.data.map { it[Keys.PRIORITY_LIST_V1] }
+
+        private object Keys {
+            val SERVICE_ENABLED = booleanPreferencesKey("service_enabled")
+            val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
+            val PRIORITY_LIST_V1 = stringPreferencesKey("priority_list_v1")
+        }
     }
-
-    // Read-only stubs for keys that other milestones own:
-    //   onboarding_complete  → written by v0.4 onboarding flow
-    //   priority_list_v1     → written by v0.3 priority-list UI
-    // Exposed now so downstream code can subscribe without waiting for
-    // those milestones; the "_v1" suffix on the priority list lets us
-    // version the JSON schema without a DataStore migration.
-    val onboardingComplete: Flow<Boolean> =
-        store.data.map { it[Keys.ONBOARDING_COMPLETE] ?: false }
-
-    val priorityListJson: Flow<String?> =
-        store.data.map { it[Keys.PRIORITY_LIST_V1] }
-
-    private object Keys {
-        val SERVICE_ENABLED = booleanPreferencesKey("service_enabled")
-        val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
-        val PRIORITY_LIST_V1 = stringPreferencesKey("priority_list_v1")
-    }
-}

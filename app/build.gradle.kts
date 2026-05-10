@@ -4,7 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
-    // ktlint + detekt are wired in v0.1 stage 5 (CI), not here.
+    alias(libs.plugins.ktlint)
+    alias(libs.plugins.detekt)
 }
 
 android {
@@ -102,5 +103,31 @@ dependencies {
     androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.mockk.android)
 
-    // detekt + ktlint dependencies are added in v0.1 stage 5 (CI).
+    detektPlugins(libs.detekt.formatting)
+}
+
+ktlint {
+    android.set(true)
+    ignoreFailures.set(false)
+    filter {
+        exclude { entry -> entry.file.path.contains("/build/") }
+        exclude { entry -> entry.file.path.contains("/generated/") }
+    }
+}
+
+detekt {
+    config.setFrom(files("$rootDir/config/detekt/detekt.yml"))
+    buildUponDefaultConfig = true
+    parallel = true
+    autoCorrect = false
+}
+
+tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
+    // The default exclude already covers build/, but the merged Compose
+    // sources tree slips through if/when Compose enables source merging.
+    exclude("**/build/**", "**/generated/**")
+    jvmTarget = "17"
+}
+tasks.withType<io.gitlab.arturbosch.detekt.DetektCreateBaselineTask>().configureEach {
+    jvmTarget = "17"
 }
