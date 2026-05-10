@@ -46,6 +46,16 @@
         android:theme="@style/Theme.BlueRank"
         tools:targetApi="34">
 
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.BlueRank">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".service.PriorityEnforcerService"
             android:exported="false"
@@ -66,8 +76,6 @@
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
-
-        <!-- MainActivity is added in v0.1 stage 4. -->
 
     </application>
 </manifest>
