@@ -1,11 +1,12 @@
 # BlueRank — Project Tracker
 
-**Current milestone:** v0.1 complete — moving into v0.2 (rule engine
-+ profile enforcement)
+**Current milestone:** v0.2 — Rule engine + profile enforcement (in
+progress: stage 1 of 5 complete)
 **Last updated:** 2026-05-10 by session 2
 
 ## Last session summary
-- What was done: Stages 3, 4, and 5 complete — **v0.1 ships**.
+- What was done: v0.1 stages 3-5 (v0.1 ships) AND v0.2 stage 1
+  (LICENSE + SPDX headers + RuleEngine + tests).
   - Stage 3 — persistence layer.
     - Room: `EventLogEntry` (id, timestamp_ms, event_type,
       device_address, device_name, details), `EventLogDao` with
@@ -75,14 +76,46 @@
       BUILD SUCCESSFUL.
   - Branding: `logo.png` moved to `branding/logo.png` and committed;
     will be wired into the launcher icon at v0.4.
-- Next concrete step: kick off **v0.2 — rule engine + profile
-  enforcement**. First sub-step: read SPEC.md for the v0.2
-  acceptance criteria and break it down into stages here.
-- Blockers: none. App not yet installed/run on hardware — code was
-  verified via the full lint + test + build chain only. Manual
-  install on the user's Pixel 7 Pro before v0.2 work would be a good
-  smoke before any rule-engine logic gets layered on, but isn't
-  blocking.
+  - **v0.2 stage 1 — LICENSE + RuleEngine.**
+    - Apache-2.0 LICENSE at repo root (per the 2026-05-09 decision;
+      lands with the first non-skeleton Kotlin code).
+    - Two-line SPDX short header
+      (`// Copyright 2026 Jason Baker` / `// SPDX-License-Identifier:
+      Apache-2.0`) prepended to every existing `.kt` file under
+      `app/src/main/`. Convention going forward.
+    - `engine/EngineModels.kt`: pure-Kotlin domain types (Profile,
+      ConnectionState, DeviceState, BluetoothSnapshot, PriorityList,
+      PolicyTarget, DesiredPolicy). No Android dependencies.
+    - `engine/RuleEngine.kt`: pure-function `evaluate(snapshot,
+      priority) → List<DesiredPolicy>` implementing SPEC §2.1
+      single-rank model. Rule: a device is FORBIDDEN iff it is
+      currently CONNECTED on the profile AND some higher-ranked
+      priority device is also CONNECTED on that profile; otherwise
+      ALLOWED. Devices that aren't connected stay ALLOWED so they
+      can fall back into the slot.
+    - 20 unit tests (SPEC required ≥15) covering single/two/three-
+      device scenarios across both profiles, devices-not-in-list,
+      profile mismatch, CONNECTING-doesn't-count,
+      disconnect-releases-fallback, absent-from-snapshot, restore-all
+      (empty snapshot path), empty profileStates, winners-differ-per-
+      profile, rationale text, and action-shape invariants.
+    - Detekt `complexity.LongParameterList` bumped to 7 to fit
+      `RuleEngine.buildRationale`'s primitive-context bundle.
+    - `./gradlew ktlintCheck detekt test lint assembleDebug` →
+      BUILD SUCCESSFUL.
+- Next concrete step: **v0.2 stage 2 — schema bump + DataStore
+  priority list**. Bump Room to schema v2 (add `profile` column,
+  rename `details` → `note` to match SPEC §3.1's EventLogEntry
+  shape, add new event-type constants like `POLICY_APPLIED` and
+  `STATE_ON`). Add `PriorityListRepository` reading
+  `priority_list_v1` as pipe-separated MAC addresses. Hardcode an
+  empty default for v0.2 — UI to edit the list arrives in v0.3.
+- Blockers: none. **Strong recommendation:** install the v0.1 APK
+  on the user's Pixel 7 Pro before continuing v0.2 stages 2-5. The
+  service + receiver path is unverified on real hardware, and
+  layering ProfileEnforcer + debouncer + reconciliation on top
+  without that smoke would risk debugging multiple unverified
+  layers at once.
 - Decisions made this session (full list in "Decisions log"):
   Room exportSchema=false + fallbackToDestructiveMigration for v0.1
   (revisit at v1.0); event-log trim by autoincrement id (not
@@ -102,7 +135,12 @@
   deactivated to avoid double-enforcement; Compose-aware overrides
   in detekt for FunctionNaming, LongMethod, and UnusedPrivateMember
   (@Preview); two deliberate `Throwable` catches kept (with
-  `@Suppress` + comments) at process-boundary points.
+  `@Suppress` + comments) at process-boundary points; RuleEngine
+  emits a desired-state list per `(priority device × profile)` and
+  the caller diffs against current policy; non-connected devices
+  stay ALLOWED rather than being pre-emptively forbidden;
+  non-priority devices never appear in engine output; SPDX short
+  headers on every .kt file from now on.
 
 ## Milestone status
 
@@ -179,20 +217,52 @@ the original stage-4 line item for it was satisfied early.
 
 ### v0.2 — Rule engine + profile enforcement
 
-To be broken down at the start of the v0.2 work session against
-SPEC.md. High-level (per CLAUDE.md):
+#### Stage 1 — LICENSE + RuleEngine + tests
+- [x] Apache-2.0 LICENSE
+- [x] SPDX short headers on every existing .kt file
+- [x] Engine domain types (Profile, ConnectionState, DeviceState,
+      BluetoothSnapshot, PriorityList, PolicyTarget, DesiredPolicy)
+- [x] `RuleEngine.evaluate(snapshot, priority)` per SPEC §2.1
+- [x] ≥15 unit tests (delivered 20)
+- [x] Full check chain green
+- [x] Update PROGRESS.md
 
-- Pure-function `RuleEngine` taking (currently-connected devices,
-  user's priority list) → list of policy actions. Exhaustively unit
-  tested.
-- 500ms debounce before the engine reacts to overlapping
-  ACL/A2DP/HEADSET events.
-- `ProfileEnforcer` thin shim around `BluetoothA2dp.setConnectionPolicy`
-  / `BluetoothHeadset.setConnectionPolicy` (POLICY_FORBIDDEN for
-  lower-ranked devices, POLICY_ALLOWED for the winner).
-- Rule actions logged to Room alongside BT events.
-- `LICENSE` (Apache-2.0) lands with this milestone (decision
-  2026-05-09).
+#### Stage 2 — Room schema bump + DataStore priority list
+- [ ] Bump `BlueRankDatabase` to version 2: add `profile` column,
+      rename `details` → `note` to match SPEC §3.1, add new event-type
+      constants (`POLICY_APPLIED`, `STATE_ON`, `SERVICE_STOPPED`)
+- [ ] `PriorityListRepository` (DataStore wrapper) reading
+      `priority_list_v1` as pipe-separated MAC addresses; default
+      empty for v0.2 (UI lands in v0.3)
+- [ ] Repository unit tests for serialization edge cases
+- [ ] Update PROGRESS.md
+
+#### Stage 3 — Debouncer + service integration
+- [ ] Service maintains a `MutableStateFlow<BluetoothSnapshot>`
+      reflecting current connection state for both profiles
+- [ ] `BluetoothEvent` stream is folded into snapshot mutations
+- [ ] 500ms trailing-edge debouncer before the engine fires
+- [ ] Engine outputs persisted to event log as `POLICY_APPLIED`
+      rows with the rationale string in `note`
+- [ ] Update PROGRESS.md
+
+#### Stage 4 — ProfileEnforcer
+- [ ] Bind to `BluetoothA2dp` and `BluetoothHeadset` proxies via
+      `BluetoothAdapter.getProfileProxy`
+- [ ] `applyAction(DesiredPolicy)` calls
+      `setConnectionPolicy(device, target)` (public API since 31)
+- [ ] Diff incoming policy list against last-applied state to avoid
+      redundant calls
+- [ ] Wrap every BT call in `try { } catch (SecurityException)`
+- [ ] Update PROGRESS.md
+
+#### Stage 5 — Reconciliation + cleanup
+- [ ] Listen for `BluetoothAdapter.ACTION_STATE_CHANGED`; on
+      `STATE_ON`, rebuild snapshot from
+      `BluetoothManager.getConnectedDevices(...)` and re-evaluate
+- [ ] On service stop: emit `evaluate(empty snapshot, priority)` →
+      restore POLICY_ALLOWED for every managed device, then teardown
+- [ ] Mark v0.2 complete; update PROGRESS.md as final commit of session
 
 ## Decisions log (append-only)
 
@@ -384,6 +454,43 @@ SPEC.md. High-level (per CLAUDE.md):
   app builds and the Compose previews render, but no real-device
   validation has happened. Defer if the user wants to start v0.2
   immediately and smoke-test with the rule engine in place.
+- 2026-05-10: v0.2 stage 1 — engine outputs a **full desired-state
+  list per (priority device × profile)**, and the caller is
+  responsible for diffing against the BT subsystem's current policy
+  to compute the actual `setConnectionPolicy` calls. This keeps the
+  engine pure and idempotent (same snapshot in → same actions out)
+  and lets reconciliation paths (`STATE_ON`, service-stop cleanup)
+  re-use the same evaluation.
+- 2026-05-10: v0.2 stage 1 — devices that are NOT currently
+  connected stay `ALLOWED`. We deliberately do not pre-emptively
+  forbid lower-ranked devices that haven't tried to connect.
+  Reason: per SPEC §2.1's disconnect path, the fallback story
+  depends on lower-ranked devices being free to fill the slot
+  when the winner goes out of range. Pre-emptive forbidding would
+  break that fallback. The rule "FORBIDDEN iff currently CONNECTED
+  AND a higher-ranked device is also CONNECTED" expresses this
+  cleanly.
+- 2026-05-10: v0.2 stage 1 — non-priority devices are entirely
+  absent from engine output. SPEC §2.4 ("we never touch policies
+  for devices the user hasn't ranked"). The caller MUST NOT call
+  `setConnectionPolicy` on a device the engine didn't return.
+- 2026-05-10: v0.2 stage 1 — SPDX short headers
+  (`// Copyright 2026 Jason Baker` / `// SPDX-License-Identifier:
+  Apache-2.0`) on every .kt file from now on. Convention applies
+  to all new files; existing files were back-filled as part of
+  this stage.
+- 2026-05-10: v0.2 stage 1 — detekt `complexity.LongParameterList`
+  threshold bumped to 7 (functionThreshold + constructorThreshold)
+  to accommodate `RuleEngine.buildRationale`'s primitive-context
+  bundle. Anything genuinely longer than 7 should be refactored
+  into a named context object — that's the threshold's purpose.
+- 2026-05-10: v0.2 stage 1 — engine kept event-agnostic. The
+  service will fold individual `BluetoothEvent`s into the
+  `BluetoothSnapshot`, then re-evaluate the whole snapshot after
+  the 500ms debounce. The engine never sees the event itself.
+  This makes the engine trivial to reason about — pure function
+  of (snapshot, priority) — and shifts the event-folding logic
+  to the service where it belongs.
 
 ## Backlog (not yet scheduled)
 
