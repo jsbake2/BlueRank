@@ -1,3 +1,6 @@
+// Copyright 2026 Jason Baker
+// SPDX-License-Identifier: Apache-2.0
+
 package com.bluerank.app.data.prefs
 
 import android.content.Context
