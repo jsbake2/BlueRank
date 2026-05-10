@@ -15,6 +15,7 @@ import android.os.Build
 import android.util.Log
 import com.bluerank.app.data.db.EventProfile
 import com.bluerank.app.data.db.EventType
+import com.bluerank.app.engine.ConnectionState
 
 // Parses raw system Bluetooth broadcasts into structured BluetoothEvents
 // and pushes them through `onEvent`. The sink is whatever the foreground
@@ -64,9 +65,10 @@ class BluetoothEventReceiver(
         meta: DeviceMeta,
         intent: Intent,
     ): BluetoothEvent {
-        val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
-        val previous = intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1)
-        val transition = "${decodeState(previous)} -> ${decodeState(state)}"
+        val stateInt = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
+        val previousInt = intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1)
+        val newState = parseState(stateInt)
+        val transition = "${stateLabel(previousInt)} -> ${stateLabel(stateInt)}"
         Log.i(TAG, "${profile}_STATE ${meta.address ?: "?"} (${meta.name ?: "?"}) $transition")
         return BluetoothEvent(
             timestampMs = timestampMs,
@@ -74,6 +76,7 @@ class BluetoothEventReceiver(
             deviceAddress = meta.address,
             deviceName = meta.name,
             profile = profile,
+            newState = newState,
             note = transition,
         )
     }
@@ -99,12 +102,17 @@ class BluetoothEventReceiver(
             null
         }
 
-    private fun decodeState(state: Int): String =
+    private fun parseState(state: Int): ConnectionState? =
         when (state) {
-            BluetoothProfile.STATE_DISCONNECTED -> "DISCONNECTED"
-            BluetoothProfile.STATE_CONNECTING -> "CONNECTING"
-            BluetoothProfile.STATE_CONNECTED -> "CONNECTED"
-            BluetoothProfile.STATE_DISCONNECTING -> "DISCONNECTING"
+            BluetoothProfile.STATE_DISCONNECTED -> ConnectionState.DISCONNECTED
+            BluetoothProfile.STATE_CONNECTING -> ConnectionState.CONNECTING
+            BluetoothProfile.STATE_CONNECTED -> ConnectionState.CONNECTED
+            BluetoothProfile.STATE_DISCONNECTING -> ConnectionState.DISCONNECTING
+            else -> null
+        }
+
+    private fun stateLabel(state: Int): String =
+        parseState(state)?.name ?: when (state) {
             -1 -> "ABSENT"
             else -> "UNKNOWN($state)"
         }

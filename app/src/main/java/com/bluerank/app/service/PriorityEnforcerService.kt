@@ -21,30 +21,40 @@ import com.bluerank.app.bluetooth.BluetoothEvent
 import com.bluerank.app.bluetooth.BluetoothEventReceiver
 import com.bluerank.app.data.db.EventLogDao
 import com.bluerank.app.data.db.EventLogEntry
+import com.bluerank.app.data.prefs.PriorityListRepository
+import com.bluerank.app.engine.BluetoothSnapshot
+import com.bluerank.app.engine.SnapshotFolder
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// The single foreground service that owns all Bluetooth listening and
-// (in v0.2+) policy enforcement. v0.1 stage 3: dynamically register the
-// BT receiver, persist every parsed event into Room (capped at 5,000
-// rows). Rule engine + ProfileEnforcer land in v0.2.
+// The single foreground service that owns Android lifecycle, the
+// dynamic BT receiver, and the BluetoothSnapshot StateFlow. The
+// snapshot → debounce → engine → apply pipeline lives in EnginePipeline
+// (see that file for the data-flow diagram).
 @AndroidEntryPoint
 class PriorityEnforcerService : Service() {
     @Inject
     lateinit var eventLogDao: EventLogDao
 
-    // Service-scoped IO scope: receiver callbacks fan out into here so a
-    // slow disk write never blocks the BroadcastReceiver thread (10s ANR
-    // window). SupervisorJob so one failed insert doesn't tear down the
-    // whole pipeline.
+    @Inject
+    lateinit var priorityListRepository: PriorityListRepository
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    // Snapshot of which paired devices are connected on which profiles.
+    // Updated synchronously when each BluetoothEvent arrives, then read
+    // by the engine pipeline (after a 500 ms debounce) on a coroutine.
+    private val snapshotFlow = MutableStateFlow(BluetoothSnapshot())
+
     private lateinit var bluetoothReceiver: BluetoothEventReceiver
+    private lateinit var enginePipeline: EnginePipeline
     private var bluetoothReceiverRegistered = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -53,8 +63,10 @@ class PriorityEnforcerService : Service() {
         super.onCreate()
         Log.i(TAG, "onCreate")
         startForeground(BlueRankApplication.NOTIFICATION_ID_SERVICE, buildNotification())
-        bluetoothReceiver = BluetoothEventReceiver(::persistEvent)
+        bluetoothReceiver = BluetoothEventReceiver(::handleEvent)
         registerBluetoothReceiver()
+        enginePipeline = EnginePipeline(eventLogDao, priorityListRepository, serviceScope)
+        enginePipeline.start(snapshotFlow)
     }
 
     override fun onStartCommand(
@@ -77,6 +89,11 @@ class PriorityEnforcerService : Service() {
         unregisterBluetoothReceiver()
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    private fun handleEvent(event: BluetoothEvent) {
+        persistEvent(event)
+        snapshotFlow.update { current -> SnapshotFolder.fold(current, event) }
     }
 
     private fun persistEvent(event: BluetoothEvent) {
