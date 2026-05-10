@@ -238,7 +238,7 @@ private fun EventRow(entry: EventLogEntry) {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
-            entry.details?.let {
+            entry.note?.let {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = it,
@@ -295,7 +295,8 @@ private fun HomeScreenActivePreview() {
                         eventType = "A2DP_STATE",
                         deviceAddress = "04:11:E1:33:AA:BB",
                         deviceName = "Pixel Buds Pro 2",
-                        details = "DISCONNECTED -> CONNECTED",
+                        profile = "A2DP",
+                        note = "DISCONNECTED -> CONNECTED",
                     ),
                     EventLogEntry(
                         id = 2,
@@ -303,7 +304,6 @@ private fun HomeScreenActivePreview() {
                         eventType = "ACL_CONNECTED",
                         deviceAddress = "04:11:E1:33:AA:BB",
                         deviceName = "Pixel Buds Pro 2",
-                        details = null,
                     ),
                     EventLogEntry(
                         id = 1,
@@ -311,7 +311,6 @@ private fun HomeScreenActivePreview() {
                         eventType = "ACL_DISCONNECTED",
                         deviceAddress = "FC:58:FA:11:22:33",
                         deviceName = "Mazda CX-5",
-                        details = null,
                     ),
                 ),
             onSetEnabled = {},

@@ -174,5 +174,6 @@ private fun BluetoothEvent.toEntity(): EventLogEntry =
         eventType = type,
         deviceAddress = deviceAddress,
         deviceName = deviceName,
-        details = details,
+        profile = profile,
+        note = note,
     )

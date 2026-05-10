@@ -13,11 +13,13 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.util.Log
+import com.bluerank.app.data.db.EventProfile
+import com.bluerank.app.data.db.EventType
 
 // Parses raw system Bluetooth broadcasts into structured BluetoothEvents
 // and pushes them through `onEvent`. The sink is whatever the foreground
-// service wires up — v0.1 stage 3 persists to Room, v0.2 will also feed
-// the rule engine. Logcat lines stay for live debugging.
+// service wires up — v0.1 stage 3 persists to Room, v0.2 also feeds the
+// snapshot + rule engine pipeline. Logcat lines stay for live debugging.
 //
 // Registered dynamically by PriorityEnforcerService so we don't burn
 // battery while the user has the master switch off.
@@ -36,16 +38,16 @@ class BluetoothEventReceiver(
             when (val action = intent.action) {
                 BluetoothDevice.ACTION_ACL_CONNECTED -> {
                     Log.i(TAG, "ACL_CONNECTED ${meta.address ?: "?"} (${meta.name ?: "?"})")
-                    BluetoothEvent(now, BluetoothEvent.TYPE_ACL_CONNECTED, meta.address, meta.name, null)
+                    BluetoothEvent(now, EventType.ACL_CONNECTED, meta.address, meta.name)
                 }
                 BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
                     Log.i(TAG, "ACL_DISCONNECTED ${meta.address ?: "?"} (${meta.name ?: "?"})")
-                    BluetoothEvent(now, BluetoothEvent.TYPE_ACL_DISCONNECTED, meta.address, meta.name, null)
+                    BluetoothEvent(now, EventType.ACL_DISCONNECTED, meta.address, meta.name)
                 }
                 BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED ->
-                    profileEvent(now, BluetoothEvent.TYPE_A2DP_STATE, "A2DP", meta, intent)
+                    profileEvent(now, EventType.A2DP_STATE, EventProfile.A2DP, meta, intent)
                 BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED ->
-                    profileEvent(now, BluetoothEvent.TYPE_HEADSET_STATE, "HEADSET", meta, intent)
+                    profileEvent(now, EventType.HEADSET_STATE, EventProfile.HEADSET, meta, intent)
                 else -> {
                     Log.w(TAG, "Unhandled action: $action")
                     null
@@ -58,15 +60,22 @@ class BluetoothEventReceiver(
     private fun profileEvent(
         timestampMs: Long,
         type: String,
-        logTag: String,
+        profile: String,
         meta: DeviceMeta,
         intent: Intent,
     ): BluetoothEvent {
         val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
         val previous = intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1)
         val transition = "${decodeState(previous)} -> ${decodeState(state)}"
-        Log.i(TAG, "${logTag}_STATE ${meta.address ?: "?"} (${meta.name ?: "?"}) $transition")
-        return BluetoothEvent(timestampMs, type, meta.address, meta.name, transition)
+        Log.i(TAG, "${profile}_STATE ${meta.address ?: "?"} (${meta.name ?: "?"}) $transition")
+        return BluetoothEvent(
+            timestampMs = timestampMs,
+            type = type,
+            deviceAddress = meta.address,
+            deviceName = meta.name,
+            profile = profile,
+            note = transition,
+        )
     }
 
     private data class DeviceMeta(val address: String?, val name: String?)
