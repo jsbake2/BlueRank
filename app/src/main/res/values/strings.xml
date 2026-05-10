@@ -7,4 +7,13 @@
     <string name="notification_channel_service_description">Persistent, silent notification shown while BlueRank is monitoring Bluetooth devices.</string>
     <string name="notification_service_title">BlueRank is active</string>
     <string name="notification_service_text_idle">Watching for Bluetooth devices…</string>
+
+    <!-- Home screen. -->
+    <string name="home_title">BlueRank</string>
+    <string name="home_master_switch_label">BlueRank service</string>
+    <string name="home_master_switch_supporting_off">Off — no devices monitored</string>
+    <string name="home_master_switch_supporting_on">Watching Bluetooth events</string>
+    <string name="home_event_log_header">Event log</string>
+    <string name="home_event_log_empty">No events yet. Toggle BlueRank on and connect a Bluetooth device.</string>
+    <string name="home_permission_denied">BlueRank needs Bluetooth and notification permissions to monitor devices.</string>
 </resources>
