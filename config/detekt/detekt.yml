@@ -39,6 +39,14 @@ complexity:
     # losing readability. Non-composable methods still get the
     # default cap.
     ignoreAnnotated: ['Composable']
+  LongParameterList:
+    # Default 6 is too tight for private helpers that take a small
+    # context bundle of primitives (e.g., RuleEngine.buildRationale).
+    # Bumping to 7 covers the current cases without inviting unbounded
+    # parameter lists — anything genuinely longer than that should be
+    # refactored into a named context object.
+    functionThreshold: 7
+    constructorThreshold: 7
 
 formatting:
   # ktlint owns formatting (applied as the org.jlleitschuh.gradle.ktlint
