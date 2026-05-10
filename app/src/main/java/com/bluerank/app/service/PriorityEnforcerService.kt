@@ -14,18 +14,35 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.bluerank.app.BlueRankApplication
 import com.bluerank.app.R
+import com.bluerank.app.bluetooth.BluetoothEvent
 import com.bluerank.app.bluetooth.BluetoothEventReceiver
+import com.bluerank.app.data.db.EventLogDao
+import com.bluerank.app.data.db.EventLogEntry
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 // The single foreground service that owns all Bluetooth listening and
-// (in v0.2+) policy enforcement. v0.1 stage 2 is skeleton only — the
-// service runs, holds the foreground notification, and accepts START /
-// STOP control intents. Receivers and the rule engine are wired in
-// later stages.
+// (in v0.2+) policy enforcement. v0.1 stage 3: dynamically register the
+// BT receiver, persist every parsed event into Room (capped at 5,000
+// rows). Rule engine + ProfileEnforcer land in v0.2.
 @AndroidEntryPoint
 class PriorityEnforcerService : Service() {
 
-    private val bluetoothReceiver = BluetoothEventReceiver()
+    @Inject
+    lateinit var eventLogDao: EventLogDao
+
+    // Service-scoped IO scope: receiver callbacks fan out into here so a
+    // slow disk write never blocks the BroadcastReceiver thread (10s ANR
+    // window). SupervisorJob so one failed insert doesn't tear down the
+    // whole pipeline.
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private lateinit var bluetoothReceiver: BluetoothEventReceiver
     private var bluetoothReceiverRegistered = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -34,6 +51,7 @@ class PriorityEnforcerService : Service() {
         super.onCreate()
         Log.i(TAG, "onCreate")
         startForeground(BlueRankApplication.NOTIFICATION_ID_SERVICE, buildNotification())
+        bluetoothReceiver = BluetoothEventReceiver(::persistEvent)
         registerBluetoothReceiver()
     }
 
@@ -51,7 +69,18 @@ class PriorityEnforcerService : Service() {
     override fun onDestroy() {
         Log.i(TAG, "onDestroy")
         unregisterBluetoothReceiver()
+        serviceScope.cancel()
         super.onDestroy()
+    }
+
+    private fun persistEvent(event: BluetoothEvent) {
+        serviceScope.launch {
+            try {
+                eventLogDao.insertAndTrim(event.toEntity())
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed to persist BT event ${event.type}", t)
+            }
+        }
     }
 
     private fun registerBluetoothReceiver() {
@@ -120,3 +149,12 @@ class PriorityEnforcerService : Service() {
             Intent(context, PriorityEnforcerService::class.java).setAction(ACTION_STOP)
     }
 }
+
+private fun BluetoothEvent.toEntity(): EventLogEntry =
+    EventLogEntry(
+        timestampMs = timestampMs,
+        eventType = type,
+        deviceAddress = deviceAddress,
+        deviceName = deviceName,
+        details = details,
+    )

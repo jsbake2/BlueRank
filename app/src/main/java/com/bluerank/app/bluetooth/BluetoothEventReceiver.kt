@@ -11,36 +11,58 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 
-// Parses raw system Bluetooth broadcasts into structured Logcat lines.
-// v0.1 stage 3 logs only — the rule engine (v0.2) will subscribe to the
-// same parsed events and react. Registered dynamically by
-// PriorityEnforcerService so we don't burn battery while the user has
-// the master switch off.
-class BluetoothEventReceiver : BroadcastReceiver() {
+// Parses raw system Bluetooth broadcasts into structured BluetoothEvents
+// and pushes them through `onEvent`. The sink is whatever the foreground
+// service wires up — v0.1 stage 3 persists to Room, v0.2 will also feed
+// the rule engine. Logcat lines stay for live debugging.
+//
+// Registered dynamically by PriorityEnforcerService so we don't burn
+// battery while the user has the master switch off.
+class BluetoothEventReceiver(
+    private val onEvent: (BluetoothEvent) -> Unit,
+) : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        val now = System.currentTimeMillis()
         val device = extractDevice(intent)
-        val address = device?.address ?: "??:??:??:??:??:??"
+        val address = device?.address
         val name = safeName(device)
 
-        when (val action = intent.action) {
-            BluetoothDevice.ACTION_ACL_CONNECTED ->
-                Log.i(TAG, "ACL_CONNECTED $address ($name)")
-            BluetoothDevice.ACTION_ACL_DISCONNECTED ->
-                Log.i(TAG, "ACL_DISCONNECTED $address ($name)")
+        val event = when (val action = intent.action) {
+            BluetoothDevice.ACTION_ACL_CONNECTED -> {
+                Log.i(TAG, "ACL_CONNECTED ${address ?: "?"} (${name ?: "?"})")
+                BluetoothEvent(now, BluetoothEvent.TYPE_ACL_CONNECTED, address, name, null)
+            }
+            BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                Log.i(TAG, "ACL_DISCONNECTED ${address ?: "?"} (${name ?: "?"})")
+                BluetoothEvent(now, BluetoothEvent.TYPE_ACL_DISCONNECTED, address, name, null)
+            }
             BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED ->
-                logProfileTransition("A2DP", address, name, intent)
+                profileEvent(now, BluetoothEvent.TYPE_A2DP_STATE, "A2DP", address, name, intent)
             BluetoothHeadset.ACTION_CONNECTION_STATE_CHANGED ->
-                logProfileTransition("HEADSET", address, name, intent)
-            else ->
+                profileEvent(now, BluetoothEvent.TYPE_HEADSET_STATE, "HEADSET", address, name, intent)
+            else -> {
                 Log.w(TAG, "Unhandled action: $action")
+                null
+            }
         }
+
+        if (event != null) onEvent(event)
     }
 
-    private fun logProfileTransition(profile: String, address: String, name: String, intent: Intent) {
+    private fun profileEvent(
+        timestampMs: Long,
+        type: String,
+        logTag: String,
+        address: String?,
+        name: String?,
+        intent: Intent,
+    ): BluetoothEvent {
         val state = intent.getIntExtra(BluetoothProfile.EXTRA_STATE, -1)
         val previous = intent.getIntExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, -1)
-        Log.i(TAG, "${profile}_STATE $address ($name) ${decodeState(previous)} -> ${decodeState(state)}")
+        val transition = "${decodeState(previous)} -> ${decodeState(state)}"
+        Log.i(TAG, "${logTag}_STATE ${address ?: "?"} (${name ?: "?"}) $transition")
+        return BluetoothEvent(timestampMs, type, address, name, transition)
     }
 
     private fun extractDevice(intent: Intent): BluetoothDevice? =
@@ -55,11 +77,11 @@ class BluetoothEventReceiver : BroadcastReceiver() {
     // user hasn't granted it yet (pre-onboarding) we'd otherwise crash
     // the receiver thread.
     @SuppressLint("MissingPermission")
-    private fun safeName(device: BluetoothDevice?): String =
+    private fun safeName(device: BluetoothDevice?): String? =
         try {
-            device?.name ?: "?"
+            device?.name
         } catch (_: SecurityException) {
-            "<no BLUETOOTH_CONNECT>"
+            null
         }
 
     private fun decodeState(state: Int): String =
