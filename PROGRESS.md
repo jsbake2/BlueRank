@@ -1,36 +1,46 @@
 # BlueRank — Project Tracker
 
 **Current milestone:** v0.1 — Project skeleton + observation
-**Last updated:** 2026-05-09 by session 1
+**Last updated:** 2026-05-10 by session 2
 
 ## Last session summary
-- What was done: Stages 0–2 complete.
-  - Stage 0: environment bootstrap (JDK 17, Android Studio, SDK,
-    AVD, env vars in ~/.zshrc.d/android-dev.zsh).
-  - Stage 1: Gradle scaffold with version catalog; `./gradlew help`
-    BUILD SUCCESSFUL with the full AGP / Kotlin / Compose / KSP / Hilt
-    plugin set.
-  - Stage 2: foreground service skeleton.
-    BlueRankApplication (@HiltAndroidApp + bluerank_service channel),
-    PriorityEnforcerService (foreground, connectedDevice type,
-    START_STICKY, LOW notif), BluetoothEventReceiver parsing
-    ACL/A2DP/HEADSET into Logcat, BootReceiver shell with
-    BOOT_COMPLETED + LOCKED_BOOT_COMPLETED filters.
-    `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL.
-  - SPEC §9 license + crash reporting decisions locked
-    (Apache-2.0 open core; Sentry opt-in at v1.0).
-- Next concrete step: Stage 3 — persistence layer. Add Room
-  EventLogEntry + DAO (cap 5000 rows), BlueRankDatabase, Hilt module,
-  DataStore wrapper for `service_enabled`, and wire the service to
-  write events into Room (instead of Logcat-only).
-- Blockers: none. (Host /tmp was 100% full due to /tmp/d4data-shallow,
-  a 16GB unrelated dataset; user cleared it on request.)
+- What was done: Stage 3 complete (persistence layer).
+  - Room: `EventLogEntry` (id, timestamp_ms, event_type, device_address,
+    device_name, details), `EventLogDao` with `insertAndTrim` capped at
+    5,000 rows (id-based trim — clock-change-safe), `BlueRankDatabase`
+    (`bluerank.db`, version 1, exportSchema=false for v0.1), and
+    `DatabaseModule` providing both via Hilt.
+  - DataStore: `SettingsRepository` with real read/write for
+    `service_enabled` and read-only stubs for `onboarding_complete`
+    (v0.4) and `priority_list_v1` (v0.3). Single top-level
+    `preferencesDataStore` delegate enforces one accessor per process.
+  - Service wiring: `BluetoothEventReceiver` refactored to emit
+    `BluetoothEvent` records via a sink (Logcat lines kept).
+    `PriorityEnforcerService` injects `EventLogDao`, runs each insert
+    through `insertAndTrim` on a service-scoped
+    `SupervisorJob + Dispatchers.IO` scope (cancelled in `onDestroy`),
+    keeping the broadcast thread free of disk I/O.
+  - Branding: `logo.png` moved to `branding/logo.png` and committed;
+    will be wired into the launcher icon at v0.4.
+  - `./gradlew :app:assembleDebug` → BUILD SUCCESSFUL after each chunk.
+- Next concrete step: Stage 4 — minimal UI. `MainActivity` (Compose
+  entry), `HomeScreen` (master toggle bound to
+  `SettingsRepository.serviceEnabled` + scrolling event log from
+  `EventLogDao.recent`), `HomeViewModel`, Material 3 theme files
+  (light + dark). `BootReceiver` then reads `service_enabled` and
+  conditionally starts the service.
+- Blockers: none.
 - Decisions made this session (full list in "Decisions log"):
-  Apache-2.0 open core; Sentry opt-in deferred to v1.0; pinned
-  Kotlin 2.0.21, AGP 8.7.3, Gradle 8.10.2, Compose BOM 2024.12.01,
-  Hilt 2.52, Room 2.6.1; BluetoothEventReceiver registered
-  dynamically (not in manifest); BootReceiver static-only (BOOT
-  delivery requirement).
+  Room exportSchema=false + fallbackToDestructiveMigration for v0.1
+  (revisit at v1.0); event-log trim by autoincrement id (not
+  timestamp); insertAndTrim runs every event (human-pace cost
+  negligible); `BluetoothEvent` kept free of Room/Android types so
+  v0.2 rule engine can subscribe to the same shape; service uses a
+  hand-rolled `SupervisorJob + IO` scope rather than `LifecycleService`
+  (one fewer dep, scope is trivial); DataStore key
+  `priority_list_v1` suffixed so a future JSON schema bump doesn't
+  need a DataStore migration; `branding/` directory chosen over
+  repo-root for non-shipped brand assets.
 
 ## Milestone status
 
@@ -77,20 +87,25 @@
 - [x] Update PROGRESS.md and stop for review
 
 #### Stage 3 — Persistence layer (Room + DataStore wiring)
-- [ ] `EventLogEntry` entity + `EventLogDao` (cap at 5,000 rows)
-- [ ] `BlueRankDatabase` Room class + Hilt module
-- [ ] DataStore wrapper for `service_enabled` (and stub for `priority_list_v1`,
+- [x] `EventLogEntry` entity + `EventLogDao` (cap at 5,000 rows)
+- [x] `BlueRankDatabase` Room class + Hilt module
+- [x] DataStore wrapper for `service_enabled` (and stub for `priority_list_v1`,
       `onboarding_complete`)
-- [ ] Wire service to write events into Room
-- [ ] Update PROGRESS.md and stop for review
+- [x] Wire service to write events into Room
+- [x] Update PROGRESS.md and stop for review
 
 #### Stage 4 — Minimal UI
 - [ ] `MainActivity` (Compose)
 - [ ] `HomeScreen` — master toggle + scrolling event log
-- [ ] `HomeViewModel`
+- [ ] `HomeViewModel` (consumes `SettingsRepository.serviceEnabled` +
+      `EventLogDao.recent`)
 - [ ] Theme files (Material 3, light + dark)
-- [ ] `PriorityRepository` (DataStore wrapper for `service_enabled`)
+- [ ] `BootReceiver` reads `service_enabled` and conditionally starts
+      the service (the deferred work flagged in stage 2)
 - [ ] Update PROGRESS.md and stop for review
+
+Note: `SettingsRepository` (DataStore wrapper) landed in stage 3, so
+the original stage-4 line item for it is satisfied.
 
 #### Stage 5 — CI + lint + README
 - [ ] ktlint config
@@ -172,6 +187,46 @@
   white-on-transparent) is the status-bar icon until v0.6 launcher
   icon work; the launcher icon attribute still uses the platform
   default (`@android:drawable/sym_def_app_icon`).
+- 2026-05-10: Stage 3 — Room `exportSchema=false` paired with
+  `fallbackToDestructiveMigration()` for v0.1. We have no installed
+  base, so the schema-export ceremony (committing JSON to `app/schemas/`,
+  writing `Migration` objects, wiring `room.schemaLocation` KSP arg)
+  buys nothing right now. Flip both before v1.0 internal testing,
+  which is when the first user data we care about preserving will
+  exist.
+- 2026-05-10: Stage 3 — event-log trim by `(MAX(id) - keep)` rather
+  than by timestamp. Autoincrement id is monotonic; a backwards
+  wall-clock change (NTP correction, manual clock change) can't strand
+  old rows or evict fresh ones.
+- 2026-05-10: Stage 3 — `insertAndTrim` runs on every event rather
+  than batched/throttled. BT events come at human pace (a few per
+  minute, even during heavy device shuffling), the trim is one O(1)
+  index lookup + bounded delete, and a transactional pair keeps the
+  cap exact. Revisit only if future profiling shows a hot path.
+- 2026-05-10: Stage 3 — `BluetoothEvent` deliberately holds no Room
+  or Android-framework types. Keeps the receiver unit-testable and
+  lets v0.2's `RuleEngine` subscribe to the same shape without a
+  persistence dep, matching CLAUDE.md's "RuleEngine is a pure
+  function" contract.
+- 2026-05-10: Stage 3 — `PriorityEnforcerService` uses a hand-rolled
+  `CoroutineScope(SupervisorJob() + Dispatchers.IO)` cancelled in
+  `onDestroy()` instead of pulling in `LifecycleService`. Scope is
+  trivial, lifecycle is exactly `onCreate..onDestroy`, and avoiding
+  the extra dep keeps the dependency graph minimal.
+- 2026-05-10: Stage 3 — DataStore key `priority_list_v1` is the
+  string preference name, not just the property name. The `_v1`
+  suffix lets us bump the JSON schema (e.g., add per-profile lists in
+  v0.5) by introducing `priority_list_v2` and migrating in code,
+  rather than running a DataStore migration.
+- 2026-05-10: Branding — `logo.png` moved to `branding/logo.png` (a
+  non-shipped asset directory). The repo root stays clean and the
+  asset is parked for the v0.4 launcher-icon work.
+- 2026-05-10: App icon milestone — pinning at **v0.4**, not v0.6.
+  CLAUDE.md "App icon: placeholder until v0.4" is the authoritative
+  source; the 2026-05-09 backlog/decision entries that said v0.6 are
+  superseded by this entry. Backlog updated accordingly. The user
+  having already provided `branding/logo.png` makes v0.4 feasible
+  without spinning a separate design session.
 
 ## Backlog (not yet scheduled)
 
@@ -180,8 +235,15 @@
   when their session begins.
 - v0.2: Add `LICENSE` (Apache-2.0) and per-file headers when first
   Kotlin code lands.
-- v0.6: User-designed app icon (DIY); generate adaptive icon
-  foreground/background + monochrome (themed icon, Android 13+).
+- v0.4: Wire `branding/logo.png` into the launcher icon — generate
+  adaptive icon foreground/background + monochrome (themed icon,
+  Android 13+); replace the platform-default icon currently set in
+  the manifest.
+- v1.0: Flip Room `exportSchema` to `true`, commit `app/schemas/`,
+  wire the `room.schemaLocation` KSP arg, and replace
+  `fallbackToDestructiveMigration()` with the first real `Migration`
+  list. Must land before any user-facing build that we expect to
+  upgrade in place.
 - v1.0: Integrate Sentry SDK with opt-in toggle in Settings; private
   repo + open-core split for paid features.
 - Privacy policy hosting decision (likely GitHub Pages once repo is
@@ -191,4 +253,4 @@
 
 ## Open questions for the user
 
-- (none right now — Stage 1 will start once Stage 0 is approved)
+- (none right now)
